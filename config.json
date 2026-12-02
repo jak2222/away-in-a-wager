@@ -1,0 +1,8 @@
+{
+  "port": 7777,
+  "buyInPounds": 5,
+  "startingChips": 100,
+  "ante": 5,
+  "multiplierCap": 3,
+  "betSeconds": 45
+}

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#072a1f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Away in a Wager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,800;1,600&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --felt-1: #0f4a37; --felt-2: #072a1f; --felt-3: #04170f;
+    --gold: #e9c46a; --gold-2: #f6dc94; --red: #c8102e; --red-2: #ff5a6e; --green: #3ddc84;
+    --cream: #f6efe0; --muted: #9fb6aa; --card: rgba(4, 23, 15, 0.7); --line: rgba(233, 196, 106, 0.3);
+    --display: 'Playfair Display', Georgia, serif; --ui: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    font-family: var(--ui); color: var(--cream); font-size: 17px;
+    background: radial-gradient(ellipse 140% 80% at 50% 0%, var(--felt-1), var(--felt-2) 55%, var(--felt-3)) fixed;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    -webkit-user-select: none; user-select: none;
+  }
+  .top { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; background: rgba(4,23,15,.85); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  .logo { font-family: var(--display); font-weight: 800; color: var(--gold); font-size: 19px; }
+  .logo em { color: var(--cream); font-weight: 600; }
+  .stack { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 800; font-size: 22px; color: var(--gold-2); }
+  .stack small { font-family: var(--ui); font-weight: 500; font-size: 12px; color: var(--muted); }
+  .chip { width: 24px; height: 24px; border-radius: 50%; position: relative; flex: none;
+    background: radial-gradient(circle, var(--red) 0 52%, transparent 53%), repeating-conic-gradient(var(--red) 0 20deg, var(--cream) 20deg 40deg);
+    box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
+  .chip::after { content: ''; position: absolute; inset: 30%; border-radius: 50%; border: 1px dashed rgba(246,239,224,.8); }
+  main { padding: 18px; max-width: 520px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px; margin-bottom: 14px; }
+  .eyebrow { font-size: 12px; letter-spacing: .24em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+  h1, h2 { font-family: var(--display); font-weight: 800; margin: 8px 0; line-height: 1.1; }
+  h1 { font-size: 34px; color: var(--gold); }
+  h2 { font-size: 24px; }
+  p { color: var(--muted); line-height: 1.45; margin: 8px 0; }
+  .center { text-align: center; }
+  input[type=text], textarea {
+    width: 100%; font: inherit; font-size: 18px; color: var(--cream); background: rgba(0,0,0,.35);
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px; outline: none; -webkit-user-select: text; user-select: text;
+  }
+  input[type=text]:focus, textarea:focus { border-color: var(--gold); }
+  textarea { min-height: 96px; resize: none; }
+  .btn { display: block; width: 100%; font: inherit; font-weight: 700; font-size: 18px; padding: 16px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--cream); cursor: pointer; }
+  .btn.primary { background: linear-gradient(180deg, var(--gold-2), var(--gold)); color: #1b1307; border-color: transparent; box-shadow: 0 6px 18px rgba(233,196,106,.25); }
+  .btn:disabled { opacity: .4; }
+  .btn:active:not(:disabled) { transform: scale(.98); }
+  .mt { margin-top: 14px; }
+  .opts { display: grid; gap: 10px; }
+  .opt { display: flex; align-items: center; gap: 12px; text-align: left; font: inherit; font-size: 17px; font-weight: 600; color: var(--cream); padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(0,0,0,.28); cursor: pointer; }
+  .opt .L { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(233,196,106,.2); color: var(--gold-2); font-weight: 800; }
+  .opt.sel { border-color: var(--gold); background: rgba(233,196,106,.16); }
+  .opt.sel .L { background: var(--gold); color: #1b1307; }
+  .amount { font-family: var(--display); font-weight: 800; font-size: 64px; color: var(--gold-2); text-align: center; line-height: 1; margin: 6px 0 4px; }
+  .amount-sub { text-align: center; color: var(--muted); font-size: 14px; }
+  input[type=range] { width: 100%; margin: 16px 0 8px; accent-color: var(--gold); height: 34px; }
+  .quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .quick button { font: inherit; font-size: 14px; font-weight: 700; padding: 10px 0; border-radius: 10px; border: 1px solid var(--line); background: rgba(0,0,0,.28); color: var(--cream); }
+  .odds { display: flex; justify-content: space-between; margin-top: 12px; font-size: 14px; }
+  .up { color: var(--green); } .down { color: var(--red-2); }
+  .clock { display: inline-block; padding: 4px 12px; border-radius: 99px; border: 1px solid var(--line); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .clock.urgent { border-color: var(--red-2); color: var(--red-2); }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .delta { font-family: var(--display); font-weight: 800; font-size: 76px; text-align: center; line-height: 1; margin: 8px 0; }
+  .seatlist { list-style: none; margin: 8px 0 0; padding: 0; }
+  .seatlist li { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid rgba(233,196,106,.12); }
+  .seatlist li.me { color: var(--gold-2); font-weight: 700; }
+  .big-emoji { font-size: 56px; text-align: center; }
+  .err { color: var(--red-2); font-size: 15px; margin-top: 10px; min-height: 1em; }
+  .conn { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: var(--red); color: var(--cream); padding: 8px 16px; border-radius: 99px; font-size: 14px; z-index: 5; display: none; }
+  .conn.show { display: block; }
+  .hide { display: none !important; }
+  #lockBtn { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 3; box-shadow: 0 10px 30px rgba(0,0,0,.65); }
+  #lockBtn:disabled { opacity: 1; background: #2f3a2c; color: rgba(246,239,224,.6); border: 1px solid var(--line); }
+  .locked-badge { display: inline-block; background: var(--gold); color: #1b1307; padding: 4px 12px; border-radius: 99px; font-weight: 800; font-size: 13px; letter-spacing: .1em; text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo">Away in a <em>Wager</em></div>
+  <div class="stack hide" id="stack"><span class="chip"></span><span id="stackNum">0</span></div>
+</div>
+<main id="app"></main>
+<div class="conn" id="conn">Reconnecting…</div>
+<script src="/static/play.js"></script>
+</body>
+</html>

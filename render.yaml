@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: away-in-a-wager
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: HOST_PASSWORD
+        sync: false

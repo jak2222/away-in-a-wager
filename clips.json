@@ -1,0 +1,51 @@
+[
+  {
+    "id": "TEST-00",
+    "round": "What Happens Next",
+    "file": "TEST-00.mp4",
+    "in": "0:00",
+    "pause": "0:08",
+    "out": "0:12.5",
+    "hint": "Bauble on the edge",
+    "caption": "One bauble. One mantelpiece. What happens next?",
+    "type": "choice",
+    "options": [
+      "It rolls back to safety",
+      "It stays balanced on the edge",
+      "It topples off and smashes on its own",
+      "Something knocks it off"
+    ],
+    "answer": 3,
+    "finale": false
+  },
+  {
+    "id": "WHN-01",
+    "round": "What Happens Next",
+    "file": "WHN-01.mp4",
+    "source": "https://www.reddit.com/r/Unexpected/comments/1rer7mm/the_dangerous_of_road/",
+    "in": "0:00",
+    "pause": "0:09",
+    "out": "0:24",
+    "hint": "The Dangers Of The Road",
+    "caption": "Rush hour. Just another day on the commute…",
+    "type": "open",
+    "answerText": "The road gives way and a sinkhole opens up beneath the cars.",
+    "judging": "WIN: the road or ground collapses, caves in, opens up, or a sinkhole swallows the cars.\nNOT ENOUGH: a crash, a flood, a car falling off a bridge, or an earthquake without the ground giving way.\nIF NOBODY NAILS IT: closest answer about the road itself breaking (e.g. 'the road cracks') takes it.",
+    "finale": false
+  },
+  {
+    "id": "WHN-02",
+    "round": "What Happens Next",
+    "file": "WHN-02.mp4",
+    "source": "https://www.reddit.com/r/Unexpected/comments/1rx4hh9/what_could_go_wrong_with_so_many_gas_cylinders/",
+    "in": "0:00",
+    "pause": "0:08",
+    "out": "End",
+    "hint": "What could go wrong with so many gas cylinders !!",
+    "caption": "One man. A lot of gas. What's the worst that could happen?",
+    "type": "open",
+    "answerText": "Bulls charge in and knock the guy flying.",
+    "judging": "WIN: bulls, cows or cattle charge in and hit or knock over the man.\nNOT ENOUGH: the cylinders explode or leak, he trips or drops them by himself.\nIF NOBODY NAILS IT: closest answer where an animal turns up and causes chaos takes it.",
+    "finale": false
+  }
+]

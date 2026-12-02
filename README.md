@@ -1,0 +1,53 @@
+# Away in a Wager
+
+A Christmas casino night. The telly runs the game and everyone plays in their phone browser. Nobody installs anything or signs up.
+
+There are three pieces:
+
+- **The game server** keeps the chips, bets and timer, and passes messages between the telly and the phones. It runs on Render, or on any computer with Node.js.
+- **The host screen** is a web page on the laptop plugged into the telly. It plays the clips from a folder on that laptop.
+- **The phones** join by scanning the QR code on the telly.
+
+## On the night (cloud version)
+
+1. On the laptop, open `https://<your-render-address>/host` and enter the dealer password.
+2. Click **Load clips folder** and pick the folder of videos on the laptop. They play straight off the disk, so nothing gets uploaded.
+3. Put the browser on the telly and press **F** for full screen.
+4. Everyone scans the QR code. It works on Wi-Fi or mobile data.
+5. Press **Space** for each next step, or click the gold button. **S** opens the dealer settings.
+
+Open the host screen a couple of minutes before people arrive. Render's free plan naps after 15 minutes without traffic and takes about a minute to wake up. Once the host screen is open, it pings the server every minute to keep it awake.
+
+If the server restarts mid-game, the host screen offers to restore the game. It keeps a copy of everyone's chips. Phones wait on a "Hang tight" screen and reconnect by themselves.
+
+## Home version (no internet needed)
+
+Double-click **START.bat** on a Windows PC with Node.js installed. Phones on the same Wi-Fi scan the QR code.
+
+- The first time, Windows Firewall asks about Node.js. Tick **Private networks** and click **Allow**.
+- Set the Wi-Fi network to **Private** in Windows settings.
+- The host screen is `http://localhost:7777`.
+
+## How a clip plays
+
+1. Play the clip. It freezes at the pause point and bets open on the phones.
+2. Everyone picks or types an answer and locks in a bet.
+3. Bets close when everyone has locked in or the timer runs out. Anyone who didn't lock in pays the ante with no answer.
+4. Reveal plays the rest of the clip. Button clips score themselves. Typed clips go to a judging screen where you tick ✓ or ✗, then pay out. **Undo payout** fixes a mis-tick.
+
+**Scoring:** right answers win their stake × (wrong ÷ right), capped at 3×, and wrong answers lose their stake. Everyone starts with 100 chips and the ante is 5. Nobody can go all in until a clip marked `"finale": true`.
+
+## Clips
+
+- `clips.json` lists the clips. Each one has a `file` name, timings (`in`, `pause`, `out`, where `"End"` means the end of the video), the caption, the hint title and the answer.
+  - For buttons, use `"type": "choice"` with `options` and `answer` (0 = A).
+  - For typed answers, use `"type": "open"` with `answerText` and a `judging` guide.
+- Name each video after its `file` entry, for example `WHN-01.mp4`, and keep them all in one folder on the laptop.
+- **TEST-00** is a made-up test clip that ships with the game.
+- To download a Reddit clip with yt-dlp:
+  `yt-dlp -o WHN-01.mp4 "<reddit link>"`
+- `config.json` holds the starting chips, ante, multiplier cap, bet timer and buy-in.
+
+## Deploying to Render
+
+`render.yaml` sets everything up. In Render, go to **New → Blueprint**, pick this repo, and set **HOST_PASSWORD** when it asks. That's your dealer password.

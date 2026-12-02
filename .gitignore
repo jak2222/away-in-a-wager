@@ -1,0 +1,5 @@
+node_modules/
+game-state.json
+clips/*
+!clips/TEST-00.mp4
+.DS_Store

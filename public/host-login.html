@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Away in a Wager — Dealer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,800;1,600&family=DM+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: 'DM Sans', system-ui, sans-serif; color: #f6efe0;
+    background: radial-gradient(ellipse 120% 90% at 50% 35%, #0f4a37, #072a1f 60%, #04170f); }
+  form { width: min(380px, 88vw); background: rgba(4,23,15,.72); border: 1px solid rgba(233,196,106,.28); border-radius: 20px; padding: 32px; }
+  h1 { font-family: 'Playfair Display', Georgia, serif; color: #e9c46a; margin: 0 0 6px; font-size: 34px; }
+  h1 em { color: #f6efe0; }
+  p { color: #a9bfb3; margin: 0 0 20px; }
+  input { width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; color: #f6efe0; background: rgba(0,0,0,.35); border: 1px solid rgba(233,196,106,.28); border-radius: 12px; padding: 14px; outline: none; }
+  input:focus { border-color: #e9c46a; }
+  button { margin-top: 14px; width: 100%; font: inherit; font-weight: 700; font-size: 18px; padding: 14px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #f6dc94, #e9c46a); color: #1b1307; cursor: pointer; }
+  .err { color: #ff5a6e; min-height: 1.3em; margin-top: 10px; }
+  a { color: #a9bfb3; }
+</style>
+</head>
+<body>
+<form id="f">
+  <h1>Away in a <em>Wager</em></h1>
+  <p>Dealer's entrance. Playing instead? <a href="/play">Take a seat here</a>.</p>
+  <input id="pw" type="password" placeholder="Dealer password" autocomplete="current-password" autofocus>
+  <button type="submit">Open the casino</button>
+  <div class="err" id="err"></div>
+</form>
+<script>
+  document.getElementById('f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = document.getElementById('err'); err.textContent = '';
+    const r = await fetch('/api/host-login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
+    if (r.ok) location.href = '/host';
+    else err.textContent = (await r.json().catch(() => ({}))).error || 'That didn’t work';
+  });
+</script>
+</body>
+</html>
