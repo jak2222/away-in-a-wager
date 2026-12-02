@@ -697,7 +697,7 @@ const server = http.createServer((req, res) => {
   if (p.startsWith('/clips/')) return serveFile(req, res, CLIPS_DIR, p.slice('/clips/'.length));
   if (p.startsWith('/static/')) return serveFile(req, res, PUBLIC_DIR, p.slice('/static/'.length));
   if (p === '/play' || p === '/play/') return serveFile(req, res, PUBLIC_DIR, 'play.html');
-  if (p === '/healthz') return sendJSON(res, 200, { ok: true });
+  if (p === '/healthz') return sendJSON(res, 200, { ok: true, aiJudge: aiAvailable() }); // says whether a key is set, never the key
   if (p === '/host' || p === '/host/') {
     if (isHost(req, url)) return serveFile(req, res, PUBLIC_DIR, 'host.html');
     return serveFile(req, res, PUBLIC_DIR, 'host-login.html');
