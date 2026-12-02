@@ -353,6 +353,7 @@ function renderOverlay() {
       h('div', { class: 'big' }, clip.caption || 'What happens next?'),
       clip.hint ? h('div', { class: 'hint' }, h('small', {}, 'The internet called it'), `“${clip.hint}”`) : null,
       clip.finale ? h('div', { class: 'eyebrow', style: 'margin-top:2vh; color:var(--red-2)' }, 'Finale · all-in allowed') : null,
+      S.autoAt && !noVideo ? h('div', { class: 'eyebrow', style: 'margin-top:2.4vh' }, 'Rolling in ', h('span', { 'data-count': '1' }, autoLeft()), '…') : null,
       noVideo ? h('div', { class: 'novideo' },
         h('div', {}, 'No video loaded for ', h('b', {}, clip.id), '. Load your clips folder (it needs ', h('b', {}, clip.file || clip.id + '.mp4'), ') or drag the video onto this box.'),
         h('button', { class: 'btn primary', style: 'margin-top:1.4vh', onclick: pickFolder }, 'Load clips folder')) : null));
@@ -371,6 +372,7 @@ function renderOverlay() {
   }
   if (S.phase === 'closed') {
     ov.append(h('div', { class: 'freeze-banner' }, 'Bets are in'));
+    if (S.autoAt) ov.append(h('div', { class: 'countdown', 'data-count': '1' }, autoLeft()));
     ov.append(h('div', { class: 'stakes' }, S.players.filter(p => p.bet).map(p =>
       h('div', { class: `stake${p.bet.auto ? ' auto' : ''}` }, h('div', { class: 'n' }, p.name), h('div', { class: 'a' }, fmt(p.bet.amount)), p.bet.auto ? h('div', { class: 'n' }, 'ante, no answer') : null))));
   }
@@ -396,16 +398,32 @@ function updateTimer(root) {
 }
 setInterval(() => { if (S && S.phase === 'betting') updateTimer(); }, 200);
 
+function autoLeft() { return S && S.autoAt ? Math.max(0, Math.ceil((S.autoAt - (Date.now() + clockOffset)) / 1000)) : 0; }
+let lastAutoSecond = null;
+setInterval(() => {
+  if (!S || !S.autoAt) return;
+  const n = autoLeft();
+  document.querySelectorAll('[data-count]').forEach(el => { el.textContent = n; });
+  if (S.phase === 'closed' && n !== lastAutoSecond && n > 0) beep(n === 1 ? 990 : 660, 0.08, 'triangle', 0.05);
+  lastAutoSecond = n;
+}, 250);
+
 function answerLabel(clip, answer) {
   if (answer === null || answer === undefined || answer === '') return 'No answer (ante)';
   if (clip.type === 'choice') return `${LETTERS[answer]} · ${clip.options[answer] || ''}`;
   return `“${answer}”`;
 }
 
+let contentKey = '';
 function renderContent() {
   const c = $('#content');
-  c.replaceChildren();
   const clip = S.clip;
+  if (S.phase === 'leaderboard' || S.phase === 'finished') {
+    const key = `${S.phase}|${S.clipIndex}|${S.players.map(p => p.id + ':' + p.chips + ':' + p.name).join(',')}`;
+    if (key === contentKey) return; // don't replay the animation for an unrelated update
+    contentKey = key;
+  } else contentKey = '';
+  c.replaceChildren();
 
   if (S.phase === 'lobby') {
     const onWeb = S.inCloud || !IS_LOCAL; // in the cloud the QR uses this page's own web address
@@ -452,12 +470,22 @@ function renderContent() {
 
   if (S.phase === 'judging') {
     const rows = S.players.filter(p => p.bet);
+    const notes = S.judgeNotes || {};
+    let status = null;
+    if (S.aiStatus === 'thinking') status = h('div', { class: 'ai-status thinking' }, h('span', { class: 'dots' }), 'Claude is reading the guesses…');
+    else if (S.aiStatus === 'done') status = h('div', { class: 'ai-status' }, 'Claude has judged. Tap ✓ or ✗ to overrule.');
+    else if (S.aiStatus === 'failed') status = h('div', { class: 'ai-status bad' }, 'The AI judge didn\'t answer. Tick them yourself, or ', h('button', { class: 'btn small', onclick: () => post('ai-judge') }, 'try again'));
+    else if (!S.aiAvailable) status = h('div', { class: 'ai-status' }, 'Tick each guess right or wrong. (Add ANTHROPIC_API_KEY on Render and Claude judges these.)');
+    else status = h('div', { class: 'ai-status' }, 'You\'re judging this one.');
     c.append(h('div', { class: 'panel' },
-      h('div', { class: 'eyebrow' }, 'Judge the guesses'),
+      h('div', { class: 'eyebrow' }, 'Judging the guesses'),
       h('div', { class: 'answer-line' }, clip.answerText || 'What actually happened'),
-      rows.map(p => h('div', { class: 'judge-row' },
+      status,
+      rows.map(p => h('div', { class: `judge-row${S.aiStatus === 'thinking' ? ' pending' : ''}` },
         h('div', { style: 'font-weight:700' }, p.name),
-        h('div', { class: `typed${p.bet.answer ? '' : ' none'}` }, p.bet.answer ? `“${p.bet.answer}”` : 'No answer (ante)'),
+        h('div', {},
+          h('div', { class: `typed${p.bet.answer ? '' : ' none'}` }, p.bet.answer ? `“${p.bet.answer}”` : 'No answer (ante)'),
+          notes[p.id] ? h('div', { class: 'note' }, notes[p.id]) : null),
         h('button', { class: `tick y${p.judged === true ? ' on' : ''}`, title: 'Right', onclick: () => post('judge', { pid: p.id, correct: true }), disabled: !p.bet.answer }, '✓'),
         h('button', { class: `tick n${p.judged === false || (!p.bet.answer) ? ' on' : ''}`, title: 'Wrong', onclick: () => post('judge', { pid: p.id, correct: false }) }, '✗'))),
       clip.judging ? h('div', { class: 'guide' }, clip.judging) : null));
@@ -476,7 +504,7 @@ function renderContent() {
       maths,
       h('table', { class: 'res' }, h('tbody', {}, R.rows.map(r => h('tr', {},
         h('td', { class: 'nm' }, r.correct ? '✓ ' : '✗ ', r.name),
-        h('td', { class: 'ans' }, answerLabel(clip, r.answer)),
+        h('td', { class: 'ans' }, answerLabel(clip, r.answer), r.note ? h('div', { class: 'note' }, r.note) : null),
         h('td', { class: 'num flat' }, `${fmt(r.amount)} in`),
         h('td', { class: `num ${r.delta > 0 ? 'up' : r.delta < 0 ? 'down' : 'flat'}` }, signed(r.delta)),
         h('td', { class: 'num' }, fmt(r.after))))))));
@@ -485,19 +513,59 @@ function renderContent() {
 
   if (S.phase === 'leaderboard' || S.phase === 'finished') {
     const sorted = S.players.slice().sort((a, b) => b.chips - a.chips);
-    const max = Math.max(1, ...sorted.map(p => p.chips));
-    const head = S.phase === 'finished' && sorted[0]
-      ? h('div', { style: 'text-align:center; margin-bottom:3vh' },
-          h('div', { class: 'crown' }, '👑'),
-          h('div', { class: 'big', style: 'color:var(--gold-2)' }, sorted[0].name),
-          h('div', { class: 'lead', style: 'margin:0 auto' }, `takes the £${fmt(S.pot)} pot with ${fmt(sorted[0].chips)} chips`))
-      : h('div', { class: 'eyebrow', style: 'margin-bottom:2vh' }, `Chip count after clip ${S.clipIndex + 1}`);
-    c.append(head, h('div', { class: 'board' }, sorted.map((p, i) => h('div', { class: 'brow' },
-      h('div', { class: 'pos' }, i + 1),
-      h('div', { class: 'bn' }, p.name),
-      h('div', {}, h('div', { class: 'bar', style: `width:${Math.max(2, (p.chips / max) * 100)}%; animation-delay:${i * 0.08}s` })),
-      h('div', { class: 'bc' }, fmt(p.chips))))));
+    const R = S.phase === 'leaderboard' ? S.lastResult : null;
+    const before = (R && R.beforeChips) || {};
+    const prev = (p) => (p.id in before ? before[p.id] : p.chips);
+    const prevOrder = S.players.slice().sort((a, b) => prev(b) - prev(a));
+    const prevIndex = Object.fromEntries(prevOrder.map((p, i) => [p.id, i]));
+    const max = Math.max(1, ...S.players.map(p => Math.max(p.chips, prev(p))));
+    const ROW = Math.max(44, Math.round(innerHeight * 0.068));
+
+    if (S.phase === 'finished' && sorted[0]) {
+      c.append(h('div', { style: 'text-align:center; margin-bottom:3vh' },
+        h('div', { class: 'crown' }, '👑'),
+        h('div', { class: 'big', style: 'color:var(--gold-2)' }, sorted[0].name),
+        h('div', { class: 'lead', style: 'margin:0 auto' }, `takes the £${fmt(S.pot)} pot with ${fmt(sorted[0].chips)} chips`)));
+    } else {
+      c.append(h('div', { class: 'eyebrow', style: 'margin-bottom:2vh' }, `Chip count after clip ${S.clipIndex + 1}`));
+      if (R && R.highlights && R.highlights.length) {
+        c.append(h('div', { class: 'cards' }, R.highlights.map((card, i) =>
+          h('div', { class: `hcard ${card.kind}`, style: `animation-delay:${1.6 + i * 0.7}s` }, card.text))));
+      }
+    }
+
+    const board = h('div', { class: 'board2', style: `height:${sorted.length * ROW}px` });
+    sorted.forEach((p, i) => board.append(h('div', { class: 'rank', style: `top:${i * ROW}px; height:${ROW - 10}px` }, i + 1)));
+    sorted.forEach((p, i) => {
+      const from = prevIndex[p.id] ?? i;
+      const d = p.chips - prev(p);
+      const bar = h('div', { class: 'bar2', style: `width:${Math.max(1.5, (prev(p) / max) * 100)}%` });
+      const num = h('div', { class: 'bc' }, fmt(prev(p)));
+      const badge = h('div', { class: `dbadge ${d > 0 ? 'up' : d < 0 ? 'down' : 'flat'}` }, d ? signed(d) : '');
+      const move = h('span', { class: 'move' });
+      const row = h('div', { class: `brow2${i === 0 ? ' top' : ''}`, style: `top:${from * ROW}px; height:${ROW - 10}px` },
+        h('div', { class: 'bn' }, p.name, move), h('div', {}, bar), num, badge);
+      board.append(row);
+      setTimeout(() => { // slide everyone into their new places
+        row.style.top = `${i * ROW}px`;
+        bar.style.width = `${Math.max(1.5, (p.chips / max) * 100)}%`;
+        countUp(num, prev(p), p.chips);
+        badge.classList.add('show');
+        if (from !== i) move.textContent = from > i ? ` ▲${from - i}` : ` ▼${i - from}`, move.classList.add(from > i ? 'up' : 'down');
+      }, R ? 900 : 50);
+    });
+    c.append(board);
   }
+}
+
+function countUp(el, from, to) {
+  const t0 = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / 1100); const e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(Math.round(from + (to - from) * e));
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 // ------------------------------------------------------------------ controls
@@ -513,10 +581,14 @@ function renderControls() {
     ctl.append(b);
   };
   const last = S.clipIndex + 1 >= S.clipCount;
+  if (S.autoAt) {
+    ctl.append(h('div', { class: 'auto-chip' }, `${S.autoLabel} in `, h('b', { 'data-count': '1' }, autoLeft()), 's'),
+      h('button', { class: 'btn', onclick: () => post('hold') }, 'Hold'));
+  }
   switch (S.phase) {
     case 'lobby': btn(S.clipCount ? 'Deal them in  →' : 'No clips in clips.json', () => post('start'), { primary: true, disabled: !S.clipCount }); break;
     case 'intro':
-      btn('▶  Play clip', () => post('play'), { primary: true, disabled: !srcFor(clip) });
+      btn(S.autoAt ? '▶  Play now' : '▶  Play clip', () => post('play'), { primary: true, disabled: !srcFor(clip) });
       btn('Open bets without video', () => post('open-bets'));
       btn('Skip clip', () => post('next'));
       break;
@@ -525,11 +597,11 @@ function renderControls() {
       btn('Restart clip', () => { lastPhaseKey = ''; render(); });
       break;
     case 'betting': btn('Close bets', () => post('close-bets'), { primary: true }); break;
-    case 'closed': btn('Reveal  ▶', () => post('reveal'), { primary: true }); break;
+    case 'closed': btn(S.autoAt ? 'Reveal now  ▶' : 'Reveal  ▶', () => post('reveal'), { primary: true }); break;
     case 'revealing': btn('Skip to the result', () => { video.pause(); stopWatching(); post('revealed'); }); break;
     case 'judging': {
       const todo = S.players.filter(p => p.bet && p.bet.answer && p.judged === undefined).length;
-      btn(todo ? `Pay out (${todo} unjudged = wrong)` : 'Pay out', () => post('settle'), { primary: true });
+      btn(todo ? `Pay out (${todo} unjudged = wrong)` : (S.autoAt ? 'Pay out now' : 'Pay out'), () => post('settle'), { primary: true, disabled: S.aiStatus === 'thinking' });
       break;
     }
     case 'results':

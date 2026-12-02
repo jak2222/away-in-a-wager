@@ -30,6 +30,12 @@ Double-click **START.bat** on a Windows PC with Node.js installed. Phones on the
 
 ## How a clip plays
 
+The game runs itself. The host's only button each clip is **Next clip**: the title card shows, the clip rolls, it freezes, bets open, and once everyone's locked in there's a countdown and the reveal plays. Payouts land and the chip count follows. Press **Hold** to stop any countdown, or any button to take over. Set `"autoFlow": false` in `config.json` to drive every step by hand.
+
+Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set on the server. The host sees each verdict with a one-line reason and has 10 seconds to overrule before it pays out. With no key, or if the API doesn't answer, the host ticks ✓ or ✗ by hand. It's capped at 100 calls per server run.
+
+### Step by step
+
 1. Play the clip. It freezes at the pause point and bets open on the phones.
 2. Everyone picks or types an answer and locks in a bet.
 3. Bets close when everyone has locked in or the timer runs out. Anyone who didn't lock in pays the ante with no answer.

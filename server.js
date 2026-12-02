@@ -20,7 +20,16 @@ const IN_CLOUD = !!(process.env.RENDER || process.env.CLOUD);
 const NO_OPEN = args.includes('--no-open') || IN_CLOUD;
 const MAX_PLAYERS = 12;
 
-const DEFAULTS = { port: 7777, buyInPounds: 5, startingChips: 100, ante: 5, multiplierCap: 3, betSeconds: 45 };
+const DEFAULTS = {
+  port: 7777, buyInPounds: 5, startingChips: 100, ante: 5, multiplierCap: 3, betSeconds: 45,
+  autoFlow: true,             // the game moves itself along; the host just presses "Next clip"
+  introSeconds: 6,            // clip title card before the video rolls
+  revealCountdownSeconds: 4,  // "Bets are in" countdown before the reveal
+  judgeReviewSeconds: 10,     // time to veto the AI judge before it pays out
+  resultsSeconds: 9,          // results on screen before the chip count
+  aiModel: 'claude-haiku-5-5',
+  aiMaxCalls: 100,            // hard cap per server run, so a bug can't burn API credit
+};
 const config = Object.assign({}, DEFAULTS, readJSON(path.join(ROOT, 'config.json'), {}));
 const HOST_KEY = crypto.randomBytes(4).toString('hex');
 const BOOT_ID = crypto.randomBytes(4).toString('hex'); // changes every time the server starts
@@ -99,7 +108,11 @@ function freshGame(keepPlayers) {
     players,          // id -> { id, name, chips, joinedAt }
     bets: {},         // id -> { answer, amount, auto }
     judgements: {},   // id -> true | false   (open answers)
+    judgeNotes: {},   // id -> the AI judge's one-liner
+    aiStatus: null,   // null | 'thinking' | 'done' | 'failed' | 'off'
     betDeadline: null,
+    autoAt: null,     // when the game will move itself on, and to what
+    autoLabel: null,
     lastResult: null,
     undo: null,       // chip snapshot from before the last payout
     roundsPlayed: 0,
@@ -110,9 +123,11 @@ let game = null;
 game = (!FRESH && readJSON(STATE_FILE, null)) || freshGame(false);
 if (!game.players) game = freshGame(false);
 // If the server restarted mid-clip, park the game on that clip's intro so the host can replay it.
-if (['playing', 'betting', 'closed', 'revealing'].includes(game.phase)) {
-  game.phase = 'intro'; game.bets = {}; game.judgements = {}; game.betDeadline = null;
+if (['playing', 'betting', 'closed', 'revealing', 'judging'].includes(game.phase)) {
+  game.phase = 'intro'; game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.betDeadline = null;
 }
+game.autoAt = null; game.autoLabel = null;
+if (!game.judgeNotes) game.judgeNotes = {};
 loadClips();
 
 let saveTimer = null;
@@ -154,27 +169,144 @@ function settle() {
   const wrong = rows.length - right;
   const raw = right ? wrong / right : 0;
   const multiplier = Math.min(raw, config.multiplierCap);
-  game.undo = { players: Object.fromEntries(Object.values(game.players).map(p => [p.id, p.chips])) };
+  const beforeChips = Object.fromEntries(Object.values(game.players).map(p => [p.id, p.chips]));
+  game.undo = { players: beforeChips };
   for (const r of rows) {
     r.delta = r.correct ? Math.round(r.amount * multiplier) : -r.amount;
     game.players[r.pid].chips = Math.max(0, r.before + r.delta);
     r.after = game.players[r.pid].chips;
   }
   rows.sort((a, b) => b.delta - a.delta);
+  for (const r of rows) r.note = game.judgeNotes[r.pid] || '';
   game.lastResult = {
     clipId: clip.id, right, wrong, raw, multiplier, capped: raw > config.multiplierCap,
     correctText: clip.type === 'choice' ? (clip.options[clip.answer] || '') : clip.answerText,
     correctIndex: clip.type === 'choice' ? clip.answer : null,
-    rows,
+    rows, beforeChips, highlights: highlights(rows, beforeChips, right, wrong),
   };
   game.roundsPlayed += 1;
   game.phase = 'results';
+  scheduleAuto(config.resultsSeconds, 'Chip count', () => { if (game.phase === 'results') game.phase = 'leaderboard'; });
+}
+
+// pop-up cards for the chip count: who's leading, who called it, who's in trouble
+function highlights(rows, beforeChips, right, wrong) {
+  const cards = [];
+  const name = (id) => (game.players[id] ? game.players[id].name : 'Someone');
+  const leader = (chips) => {
+    const sorted = Object.entries(chips).sort((a, b) => b[1] - a[1]);
+    if (!sorted.length || (sorted[1] && sorted[1][1] === sorted[0][1])) return null; // tied at the top
+    return sorted[0][0];
+  };
+  const afterChips = Object.fromEntries(Object.values(game.players).map(p => [p.id, p.chips]));
+  const was = leader(beforeChips), now = leader(afterChips);
+  if (now && now !== was) cards.push({ kind: 'lead', text: `${name(now)} takes the lead` });
+  if (right === 1 && wrong >= 2) {
+    const r = rows.find(x => x.correct);
+    cards.push({ kind: 'lone', text: `${r.name} was the only one who called it (+${r.delta})` });
+  } else {
+    const best = rows.filter(r => r.delta > 0).sort((a, b) => b.delta - a.delta)[0];
+    if (best) cards.push({ kind: 'win', text: `Biggest win: ${best.name} +${best.delta}` });
+  }
+  if (right === 0 && rows.length) cards.push({ kind: 'bank', text: `Nobody saw that coming. The bank takes ${rows.reduce((t, r) => t + r.amount, 0)} chips` });
+  if (wrong === 0 && rows.length > 1) cards.push({ kind: 'easy', text: 'Everyone called it. Too easy' });
+  for (const r of rows) {
+    if (r.after === 0) cards.push({ kind: 'bust', text: `${r.name} is bust` });
+    else if (r.after <= 20 && r.before > 20) cards.push({ kind: 'low', text: `${r.name}'s down to their last ${r.after}` });
+  }
+  return cards.slice(0, 3);
+}
+
+// ---------------------------------------------------------------- the game moving itself along
+let autoTimer = null;
+function cancelAuto() { clearTimeout(autoTimer); autoTimer = null; game.autoAt = null; game.autoLabel = null; }
+function scheduleAuto(seconds, label, fn) {
+  cancelAuto();
+  if (!config.autoFlow) return;
+  game.autoAt = Date.now() + seconds * 1000; game.autoLabel = label;
+  autoTimer = setTimeout(() => {
+    autoTimer = null; game.autoAt = null; game.autoLabel = null;
+    try { fn(); } catch (e) { console.error('auto step failed:', e.message); }
+    broadcast();
+  }, seconds * 1000);
+}
+
+// ---------------------------------------------------------------- AI judge (typed answers)
+const AI_BASE = (process.env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/$/, '');
+const AI_MODEL = process.env.AI_MODEL || config.aiModel;
+let aiCalls = 0; let aiToken = 0;
+function aiAvailable() { return !!process.env.ANTHROPIC_API_KEY && aiCalls < config.aiMaxCalls; }
+
+async function askClaude(system, user) {
+  aiCalls += 1;
+  const body = JSON.stringify({ model: AI_MODEL, max_tokens: 600, system, messages: [{ role: 'user', content: user }] });
+  const send = (headers) => fetch(`${AI_BASE}/v1/messages`, {
+    method: 'POST', body, signal: AbortSignal.timeout(25000),
+    headers: Object.assign({ 'content-type': 'application/json', 'anthropic-version': '2023-06-01' }, headers),
+  });
+  let r = await send({ 'x-api-key': process.env.ANTHROPIC_API_KEY });
+  if (r.status === 401) r = await send({ authorization: `Bearer ${process.env.ANTHROPIC_API_KEY}` });
+  if (!r.ok) throw new Error(`Claude API ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const j = await r.json();
+  return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+}
+
+function parseVerdicts(text) {
+  const m = text.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error('No JSON in the judge\'s answer');
+  const j = JSON.parse(m[0]);
+  if (!Array.isArray(j.verdicts)) throw new Error('Judge answer had no verdicts');
+  return j.verdicts;
+}
+
+async function runAiJudge() {
+  const clip = currentClip();
+  const entries = Object.entries(game.bets).filter(([, b]) => b.answer).map(([pid, b], i) => ({ ref: `g${i + 1}`, pid, answer: b.answer }));
+  if (!entries.length) { game.aiStatus = 'done'; return afterJudging(); }
+  if (!aiAvailable()) { game.aiStatus = 'off'; return; }
+  const token = ++aiToken;
+  game.aiStatus = 'thinking';
+  broadcast();
+  const system = 'You judge a party betting game called Away in a Wager. Players watched a video that froze just before the key moment, then typed what they think happens next. '
+    + 'Judge each guess against what actually happened, using the judging guide. A guess wins only if it clearly describes the key event; hedged guesses that list several outcomes do not win. '
+    + 'Spelling and slang do not matter. Apply the guide\'s "if nobody nails it" rule only when no guess wins outright, and then pick the single closest guess. '
+    + 'For each guess write a cheeky one-line reason for the telly, at most 12 words, British English, no swearing. '
+    + 'Reply with JSON only, exactly: {"verdicts":[{"ref":"g1","correct":true,"reason":"..."}]}';
+  const user = [
+    `Caption shown before the freeze: ${clip.caption}`,
+    clip.hint ? `Video title (may be a red herring): ${clip.hint}` : '',
+    `What actually happens: ${clip.answerText}`,
+    clip.judging ? `Judging guide:\n${clip.judging}` : '',
+    'Guesses:',
+    ...entries.map(e => `${e.ref}: ${JSON.stringify(e.answer)}`),
+  ].filter(Boolean).join('\n');
+  try {
+    const verdicts = parseVerdicts(await askClaude(system, user));
+    if (token !== aiToken || game.phase !== 'judging') return; // the host moved on without it
+    for (const v of verdicts) {
+      const e = entries.find(x => x.ref === v.ref);
+      if (!e) continue;
+      game.judgements[e.pid] = !!v.correct;
+      game.judgeNotes[e.pid] = String(v.reason || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 120);
+    }
+    game.aiStatus = 'done';
+    afterJudging();
+  } catch (e) {
+    console.error('AI judge failed:', e.message);
+    if (token !== aiToken || game.phase !== 'judging') return;
+    game.aiStatus = 'failed';
+  }
+  broadcast();
+}
+function afterJudging() {
+  scheduleAuto(config.judgeReviewSeconds, 'Pay out', () => { if (game.phase === 'judging') settle(); });
 }
 
 // ---------------------------------------------------------------- phase changes
 let betTimer = null;
 function openBets() {
-  game.bets = {}; game.judgements = {}; game.lastResult = null;
+  cancelAuto();
+  game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.lastResult = null;
   game.betDeadline = Date.now() + config.betSeconds * 1000;
   game.phase = 'betting';
   clearTimeout(betTimer);
@@ -188,6 +320,14 @@ function closeBets() {
   }
   game.betDeadline = null;
   game.phase = 'closed';
+  scheduleAuto(config.revealCountdownSeconds, 'Reveal', () => { if (game.phase === 'closed') game.phase = 'revealing'; });
+}
+function toIntro() {
+  game.phase = 'intro';
+  scheduleAuto(config.introSeconds, 'Roll the clip', () => { if (game.phase === 'intro') { game.phase = 'playing'; game.lastResult = null; } });
+}
+function resetClipState() {
+  game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.lastResult = null; game.undo = null;
 }
 function allLockedIn() {
   const act = activePlayers();
@@ -195,7 +335,8 @@ function allLockedIn() {
 }
 
 const hostActions = {
-  start() { loadClips(); game.clipIndex = Math.min(game.clipIndex, Math.max(0, clips.length - 1)); game.phase = 'intro'; },
+  start() { loadClips(); game.clipIndex = Math.min(game.clipIndex, Math.max(0, clips.length - 1)); resetClipState(); toIntro(); },
+  hold() { /* stops the countdown; cancelAuto runs before every host action */ },
   play() { if (!['intro', 'playing'].includes(game.phase)) throw new Error('Not on a clip intro'); game.phase = 'playing'; game.lastResult = null; },
   'open-bets'() { if (!['intro', 'playing'].includes(game.phase)) throw new Error('Bets can only open from the clip'); openBets(); },
   'close-bets'() { if (game.phase !== 'betting') throw new Error('Bets are not open'); closeBets(); },
@@ -203,33 +344,37 @@ const hostActions = {
   revealed() {
     if (game.phase !== 'revealing') throw new Error('Not revealing');
     const clip = currentClip();
-    if (clip.type === 'choice') settle(); else game.phase = 'judging';
+    if (clip.type === 'choice') settle();
+    else { game.phase = 'judging'; game.judgements = {}; game.judgeNotes = {}; runAiJudge(); }
   },
   judge(body) {
     if (game.phase !== 'judging') throw new Error('Not judging');
     if (!game.players[body.pid]) throw new Error('Unknown player');
     game.judgements[body.pid] = !!body.correct;
+    if (game.aiStatus === 'thinking') { aiToken++; game.aiStatus = 'off'; } // the dealer's taking over
   },
+  'ai-judge'() { if (game.phase !== 'judging') throw new Error('Not judging'); runAiJudge(); },
   settle() { if (game.phase !== 'judging') throw new Error('Not judging'); settle(); },
   undo() {
     if (game.phase !== 'results' || !game.undo) throw new Error('Nothing to undo');
     for (const [pid, chips] of Object.entries(game.undo.players)) if (game.players[pid]) game.players[pid].chips = chips;
     game.undo = null; game.lastResult = null; game.roundsPlayed = Math.max(0, game.roundsPlayed - 1);
     game.phase = currentClip().type === 'open' ? 'judging' : 'closed';
+    if (game.phase === 'judging' && game.aiStatus === 'thinking') game.aiStatus = 'done';
   },
   leaderboard() { game.phase = 'leaderboard'; },
   next() {
     loadClips();
-    game.bets = {}; game.judgements = {}; game.lastResult = null; game.undo = null;
+    resetClipState();
     if (game.clipIndex + 1 >= clips.length) { game.phase = 'finished'; return; }
-    game.clipIndex += 1; game.phase = 'intro';
+    game.clipIndex += 1; toIntro();
   },
   goto(body) {
     loadClips();
     const i = Number(body.index);
     if (!Number.isInteger(i) || i < 0 || i >= clips.length) throw new Error('No such clip');
     clearTimeout(betTimer);
-    game.clipIndex = i; game.phase = 'intro'; game.bets = {}; game.judgements = {}; game.lastResult = null; game.undo = null;
+    game.clipIndex = i; resetClipState(); game.phase = 'intro';
   },
   finish() { clearTimeout(betTimer); game.phase = 'finished'; },
   lobby() { clearTimeout(betTimer); game.phase = 'lobby'; },
@@ -294,6 +439,8 @@ function hostView() {
     betDeadline: game.betDeadline,
     lastResult: game.lastResult,
     canUndo: !!game.undo,
+    autoAt: game.autoAt, autoLabel: game.autoLabel,
+    aiStatus: game.aiStatus, aiAvailable: aiAvailable(), judgeNotes: game.judgeNotes,
     pot: config.buyInPounds * Object.keys(game.players).length,
     join: joinInfo(),
     inCloud: IN_CLOUD,
@@ -315,6 +462,7 @@ function playerView(pid) {
     clipNumber: game.clipIndex + 1,
     clipCount: clips.length,
     betDeadline: game.betDeadline,
+    autoAt: game.autoAt, autoLabel: game.autoLabel, aiStatus: game.aiStatus,
     players: playersInOrder().map(p => ({ name: p.name, chips: p.chips, locked: !!game.bets[p.id], me: p.id === pid })),
   };
   if (me) {
@@ -324,7 +472,7 @@ function playerView(pid) {
     if (game.lastResult && ['results', 'leaderboard'].includes(game.phase)) {
       const row = game.lastResult.rows.find(r => r.pid === pid);
       view.result = {
-        mine: row ? { correct: row.correct, delta: row.delta, amount: row.amount, auto: row.auto } : null,
+        mine: row ? { correct: row.correct, delta: row.delta, amount: row.amount, auto: row.auto, note: row.note } : null,
         correctText: game.lastResult.correctText, multiplier: game.lastResult.multiplier,
         right: game.lastResult.right, wrong: game.lastResult.wrong,
       };
@@ -516,7 +664,12 @@ async function handleApi(req, res, url) {
     if (!isHost(req, url)) return sendJSON(res, 403, { error: 'Host screen only' });
     const action = hostActions[route.slice(5)];
     if (!action) return sendJSON(res, 404, { error: 'Unknown action' });
-    try { action(body); } catch (e) { return sendJSON(res, 409, { error: e.message }); }
+    const prevAuto = [game.autoAt, game.autoLabel];
+    cancelAuto(); // the dealer pressing anything takes over from the countdown
+    try { action(body); } catch (e) {
+      if (prevAuto[0] && prevAuto[0] > Date.now()) { [game.autoAt, game.autoLabel] = prevAuto; } // nothing happened: keep the display honest
+      return sendJSON(res, 409, { error: e.message });
+    }
     broadcast();
     return sendJSON(res, 200, { ok: true });
   }

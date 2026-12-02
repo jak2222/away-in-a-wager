@@ -162,6 +162,36 @@
   @keyframes grow { from { transform: scaleX(0); } }
   .crown { font-size: clamp(60px, 7vw, 140px); line-height: 1; }
 
+  /* animated chip count */
+  .board2 { position: relative; }
+  .rank { position: absolute; left: 0; width: 3vw; display: flex; align-items: center; font-family: var(--display); font-weight: 800; color: var(--gold); font-size: clamp(18px, 1.7vw, 32px); }
+  .brow2 { position: absolute; left: 4vw; right: 0; display: grid; grid-template-columns: 15vw 1fr 7vw 6vw; align-items: center; gap: 1vw; padding: 0 1vw; border-radius: 12px; font-size: clamp(16px, 1.5vw, 28px); transition: top 1.1s cubic-bezier(.2,.8,.2,1); }
+  .brow2.top { background: rgba(233,196,106,.08); box-shadow: inset 0 0 0 1px var(--line); }
+  .brow2 .bn { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brow2 .bc { text-align: right; font-family: var(--display); font-weight: 800; color: var(--gold-2); }
+  .bar2 { height: 3.2vh; border-radius: 99px; background: linear-gradient(90deg, var(--gold-dim), var(--gold-2)); transition: width 1.1s cubic-bezier(.2,.8,.2,1); }
+  .dbadge { font-family: var(--display); font-weight: 800; font-size: .8em; opacity: 0; transition: opacity .4s .6s; }
+  .dbadge.show { opacity: 1; }
+  .dbadge.up, .move.up { color: var(--green); } .dbadge.down, .move.down { color: var(--red-2); } .dbadge.flat { color: var(--muted); }
+  .move { font-size: .7em; font-weight: 800; }
+  .cards { display: flex; gap: 1.2vw; flex-wrap: wrap; margin-bottom: 3vh; }
+  .hcard { background: var(--card); border: 1px solid var(--gold); border-radius: 14px; padding: 1.4vh 1.4vw; font-size: clamp(15px, 1.35vw, 25px); font-weight: 700; animation: cardIn .6s cubic-bezier(.2,.8,.2,1) both; }
+  .hcard.lead { background: linear-gradient(180deg, rgba(246,220,148,.22), rgba(233,196,106,.08)); }
+  .hcard.bust, .hcard.low, .hcard.bank { border-color: var(--red-2); }
+  @keyframes cardIn { from { transform: translateY(24px) scale(.94); opacity: 0; } }
+
+  /* countdowns + AI judge */
+  .countdown { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); font-family: var(--display); font-weight: 800; font-size: clamp(80px, 12vw, 220px); color: var(--gold-2); text-shadow: 0 8px 40px rgba(0,0,0,.8); }
+  .auto-chip { color: var(--muted); font-size: clamp(13px, 1vw, 18px); padding-right: .4vw; }
+  .auto-chip b { color: var(--gold-2); }
+  .ai-status { margin: 0 0 1.4vh; color: var(--muted); font-size: clamp(14px, 1.15vw, 21px); display: flex; align-items: center; gap: .8vw; }
+  .ai-status.thinking { color: var(--gold-2); }
+  .ai-status.bad { color: var(--red-2); }
+  .dots { width: 1.4em; height: 1.4em; border-radius: 50%; border: 3px solid rgba(233,196,106,.25); border-top-color: var(--gold); animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .judge-row.pending { opacity: .6; }
+  .note { font-size: .78em; color: var(--gold-2); font-style: italic; margin-top: .3vh; }
+
   /* controls */
   footer { display: flex; align-items: center; gap: 1vw; padding: 1.4vh 2.4vw; border-top: 1px solid var(--line); background: rgba(0,0,0,.3); }
   footer .spacer { flex: 1; }

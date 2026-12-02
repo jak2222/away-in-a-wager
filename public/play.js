@@ -121,6 +121,7 @@ function build(key) {
         h('h2', {}, headline),
         mine ? h('div', { class: `delta ${cls}` }, (mine.delta > 0 ? '+' : mine.delta < 0 ? '−' : '±') + fmt(Math.abs(mine.delta))) : null,
         h('p', {}, 'Answer: ', h('b', { style: 'color:var(--cream)' }, R.correctText || '—')),
+        mine && mine.note ? h('p', { style: 'font-style:italic; color:var(--gold-2)' }, `Judge: “${mine.note}”`) : null,
         R.right > 0 && R.wrong > 0 ? h('p', {}, `${R.wrong} wrong ÷ ${R.right} right paid ${+R.multiplier.toFixed(2)}×`) : null),
       h('div', { class: 'card' }, h('div', { class: 'row' }, h('span', {}, 'Your stack'), h('b', { style: 'font-size:22px; color:var(--gold-2)' }, fmt(me.chips))),
         h('p', {}, `You're ${ordinal(me.rank)} of ${V.players.length}.`)));
@@ -146,9 +147,9 @@ function build(key) {
     lobby: ['You\'re in', 'Waiting for the dealer to start. Have a drink.'],
     intro: ['Next up', clip ? clip.caption : ''],
     playing: ['Watch closely…', 'Betting opens the moment it freezes.'],
-    closed: ['Bets are closed', 'Here we go…'],
+    closed: ['Bets are closed', V.autoAt ? 'Reveal in a few seconds…' : 'Here we go…'],
     revealing: ['Here it comes…', 'Eyes on the telly.'],
-    judging: ['The dealer\'s judging', 'Try to look innocent.'],
+    judging: V.aiStatus === 'thinking' ? ['Claude\'s reading the guesses', 'Try to look innocent.'] : ['Judging the guesses', 'Try to look innocent.'],
     leaderboard: ['Chip count', 'Check the telly.'],
   }[V.phase] || ['Hang tight', ''];
   const showBet = (V.phase === 'closed' || V.phase === 'revealing' || V.phase === 'judging') && me.bet;
@@ -202,12 +203,24 @@ function betScreen() {
   const lockBtn = h('button', { class: 'btn primary mt', id: 'lockBtn' });
   const amountEl = h('div', { class: 'amount' });
   const winEl = h('span', { class: 'up' }); const loseEl = h('span', { class: 'down' });
+  // what you'd win depending on how many others call it too
+  const n = Math.max(1, V.players.filter(p => p.chips > 0).length);
+  const ks = [...new Set([1, 2, 3, n].filter(k => k >= 1 && k <= n))];
+  const oddsRows = ks.map(k => {
+    const mult = Math.min(cap, (n - k) / k);
+    const label = k === n ? (n === 1 ? 'Just you playing' : 'Everyone') : k === 1 ? 'Only you' : `${k} of you`;
+    const val = h('b', {});
+    return { k, mult, val, el: h('div', { class: 'orow' }, h('span', {}, label), val) };
+  });
+  const oddsEl = h('div', { class: 'odds-table' }, h('div', { class: 'eyebrow', style: 'margin-bottom:6px' }, 'If you\'re right and…'), oddsRows.map(r => r.el));
   const slider = h('input', { type: 'range', min: String(lim.min), max: String(lim.max), step: '1', value: String(draft.amount) });
 
   const update = () => {
     amountEl.textContent = fmt(draft.amount);
     slider.value = String(draft.amount);
-    winEl.textContent = `Win up to +${fmt(draft.amount * cap)}`;
+    const best = Math.min(cap, n - 1); // the most you can win with this many players
+    winEl.textContent = best > 0 ? `Win up to +${fmt(Math.round(draft.amount * best))}` : 'Solo: stake back';
+    for (const r of oddsRows) r.val.textContent = r.mult > 0 ? `+${fmt(Math.round(draft.amount * r.mult))}` : 'stake back';
     loseEl.textContent = `Lose ${fmt(draft.amount)}`;
     const ready = clip.type === 'choice' ? draft.answer !== null : draft.text.trim().length > 0;
     lockBtn.disabled = !ready || sending;
@@ -254,8 +267,7 @@ function betScreen() {
     h('div', { class: 'card' },
       h('div', { class: 'eyebrow center' }, 'Your bet'),
       amountEl, h('div', { class: 'amount-sub' }, clip.finale ? 'Finale: all in is allowed' : `Ante ${V.config.ante} · you can't go all in till the finale`),
-      slider, quick, h('div', { class: 'odds' }, winEl, loseEl),
-      h('p', { style: 'font-size:13px' }, `The fewer people who get it right, the bigger the payout, up to ${cap}× your stake.`)),
+      slider, quick, h('div', { class: 'odds' }, winEl, loseEl), oddsEl),
     lockBtn, err);
 }
 
