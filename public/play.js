@@ -77,6 +77,10 @@ function render() {
   else if (V.phase === 'betting') key = me.bet ? 'locked' : 'bet';
   else if (V.phase === 'asking') key = !me.bet ? 'wait:asking' : answered ? 'answered' : 'answer';
   else if (V.phase === 'snapping') key = me.snapped ? 'snapped' : 'snap';
+  else if ((V.phase === 'bj-play' || V.phase === 'bj-dealer') && V.bj) {
+    const mine = V.bj.hands.find(x => x.me);
+    key = mine ? `bj:${V.phase}:${mine.cards.length}:${mine.status}:${V.bj.dealer.length}:${V.bj.revealed}` : 'wait:' + V.phase;
+  }
   else key = 'wait:' + V.phase;
   const fullKey = `${key}|${clipKey}`;
 
@@ -100,6 +104,15 @@ function build(key) {
   }
   if (key === 'bet') return betScreen();
 
+  if (key === 'locked' && clip.kind === 'blackjack') {
+    const b = me.bet;
+    return h('div', {},
+      h('div', { class: 'card center' },
+        h('span', { class: 'locked-badge' }, b.sitout ? 'Sitting out' : 'You\'re in'),
+        b.sitout ? h('h2', {}, 'Watching this one') : [h('div', { class: 'amount' }, fmt(b.amount)), h('div', { class: 'amount-sub' }, 'on the hand')],
+        h('p', { class: 'mt', id: 'waitingOn' }, '')),
+      h('p', { class: 'center' }, 'Cards come out when everyone\'s in.'));
+  }
   if (key === 'locked') {
     const b = me.bet;
     return h('div', {},
@@ -112,6 +125,21 @@ function build(key) {
       h('p', { class: 'center' }, clip.kind === 'quiz' ? 'The question drops when everyone\'s in. Fingers on buzzers.' : 'Eyes on the telly.'));
   }
 
+  if (key.startsWith('bj:')) return bjScreen();
+  if (key === 'result' && V.result.kind === 'blackjack') {
+    const R = V.result; const mine = R.mine;
+    if (!mine) return h('div', {}, h('div', { class: 'card center' }, h('div', { class: 'big-emoji' }, '🍿'), h('h2', {}, 'Sat that one out'), h('p', {}, R.correctText)), standings());
+    const up = mine.delta > 0, down = mine.delta < 0;
+    if (up) buzz([40, 50, 90]); else if (down) buzz(120);
+    return h('div', {},
+      h('div', { class: 'card center' },
+        h('div', { class: 'big-emoji' }, R.outcome === 'Blackjack!' ? '🃏' : up ? '🎉' : down ? '💸' : '🤝'),
+        h('h2', {}, R.outcome === 'Win' ? 'You beat the dealer' : R.outcome === 'Lose' ? 'The dealer wins' : R.outcome),
+        h('div', { class: `delta ${up ? 'up' : down ? 'down' : ''}` }, (up ? '+' : down ? '−' : '±') + fmt(Math.abs(mine.delta))),
+        h('p', {}, R.correctText)),
+      h('div', { class: 'card' }, h('div', { class: 'row' }, h('span', {}, 'Your stack'), h('b', { style: 'font-size:22px; color:var(--gold-2)' }, fmt(me.chips))),
+        h('p', {}, `You're ${ordinal(me.rank)} of ${V.players.length}.`)));
+  }
   if (key === 'answer') return answerScreen();
   if (key === 'answered') {
     const b = me.bet;
@@ -185,7 +213,7 @@ function build(key) {
   if (V.phase === 'round' && V.segment) {
     return h('div', {},
       h('div', { class: 'card center' },
-        h('div', { class: 'eyebrow' }, `Round ${V.segment.index + 1}`),
+        h('div', { class: 'eyebrow' }, V.segment.interlude ? 'Between rounds' : `Round ${V.segment.roundNo}`),
         h('h1', {}, V.segment.title),
         V.segment.rules && V.segment.rules.length ? h('ul', { class: 'rules' }, V.segment.rules.map(r => h('li', {}, r))) : null),
       standings());
@@ -197,6 +225,8 @@ function build(key) {
     asking: ['You sat this one out', 'Next question\'s yours.'],
     'selfie-judging': ['Claude\'s judging the faces', 'Try to look like a winner.'],
     gallery: ['Eyes on the telly', 'The photos are going up…'],
+    'bj-play': ['You sat this hand out', 'Watch the dealer sweat.'],
+    'bj-dealer': ['Dealer\'s playing', 'Eyes on the telly.'],
     playing: ['Watch closely…', 'Betting opens the moment it freezes.'],
     closed: kind === 'quiz' ? ['Answers are in', 'The answer is…'] : ['Bets are closed', V.autoAt ? 'Reveal in a few seconds…' : 'Here we go…'],
     revealing: ['Here it comes…', 'Eyes on the telly.'],
@@ -273,17 +303,22 @@ function betScreen() {
     winEl.textContent = best > 0 ? `Win up to +${fmt(Math.round(draft.amount * best))}` : 'Solo: stake back';
     for (const r of oddsRows) r.val.textContent = r.mult > 0 ? `+${fmt(Math.round(draft.amount * r.mult))}` : 'stake back';
     loseEl.textContent = `Lose ${fmt(draft.amount)}`;
-    const quiz = clip.kind === 'quiz';
+    const quiz = clip.kind === 'quiz' || clip.kind === 'blackjack';
     const ready = quiz ? true : clip.type === 'choice' ? draft.answer !== null : draft.text.trim().length > 0;
     lockBtn.disabled = !ready || sending;
-    const what = quiz ? ` on ${clip.category}` : clip.type === 'choice' ? (draft.answer !== null ? ` on ${LETTERS[draft.answer]}` : '') : '';
-    lockBtn.textContent = ready ? `Lock in ${fmt(draft.amount)}${what}` : (clip.type === 'choice' ? 'Pick an answer' : 'Type a guess');
+    const what = clip.kind === 'blackjack' ? '' : quiz ? ` on ${clip.category}` : clip.type === 'choice' ? (draft.answer !== null ? ` on ${LETTERS[draft.answer]}` : '') : '';
+    lockBtn.textContent = clip.kind === 'blackjack' ? `Deal me in for ${fmt(draft.amount)}` : ready ? `Lock in ${fmt(draft.amount)}${what}` : (clip.type === 'choice' ? 'Pick an answer' : 'Type a guess');
+    if (clip.kind === 'blackjack') { winEl.textContent = `Win +${fmt(draft.amount)} · blackjack +${fmt(Math.round(draft.amount * 1.5))}`; oddsEl.classList.add('hide'); }
   };
   const setAmount = (n) => { draft.amount = Math.min(lim.max, Math.max(lim.min, Math.round(n))); update(); };
   slider.addEventListener('input', () => setAmount(Number(slider.value)));
 
   let answerUi;
-  if (clip.kind === 'quiz') {
+  if (clip.kind === 'blackjack') {
+    const sit = h('button', { class: 'btn mt', onclick: async () => { try { await api('bet', { pid, sitout: true }); } catch (e) { err.textContent = e.message; } } }, 'Sit this one out');
+    answerUi = h('div', { class: 'center' }, h('div', { class: 'subject' }, 'One hand. You vs the dealer.'),
+      h('p', {}, 'A win pays evens, blackjack pays 3 to 2. Bet low and you can double down.'), sit);
+  } else if (clip.kind === 'quiz') {
     answerUi = h('div', { class: 'center' }, h('div', { class: 'eyebrow' }, 'The subject is'), h('div', { class: 'subject' }, clip.category),
       h('p', {}, 'How confident are you? You\'ll see the question once everyone\'s bet.'));
   } else if (clip.type === 'choice') {
@@ -317,13 +352,47 @@ function betScreen() {
 
   update();
   return h('div', {},
-    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, clip.kind === 'quiz' ? `Quick Fire · ${clip.n} of ${clip.of}` : (clip.banner || 'What happens next?')), h('span', { class: 'clock', id: 'clock' }, '')),
-    h('div', { class: 'card' }, clip.kind === 'quiz' ? null : h('p', { style: 'margin-top:0; color:var(--cream)' }, clip.caption), answerUi),
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, clip.kind === 'blackjack' ? 'Fast Blackjack' : clip.kind === 'quiz' ? `Quick Fire · ${clip.n} of ${clip.of}` : (clip.banner || 'What happens next?')), h('span', { class: 'clock', id: 'clock' }, '')),
+    h('div', { class: 'card' }, clip.kind === 'quiz' || clip.kind === 'blackjack' ? null : h('p', { style: 'margin-top:0; color:var(--cream)' }, clip.caption), answerUi),
     h('div', { class: 'card' },
       h('div', { class: 'eyebrow center' }, 'Your bet'),
-      amountEl, h('div', { class: 'amount-sub' }, clip.kind === 'quiz' ? `Max ${fmt(lim.max)} on this one` : clip.finale ? 'Finale: all in is allowed' : `Ante ${V.config.ante} · you can't go all in till the finale`),
+      amountEl, h('div', { class: 'amount-sub' }, clip.kind === 'quiz' || clip.kind === 'blackjack' ? `Max ${fmt(lim.max)} on this one` : clip.finale ? 'Finale: all in is allowed' : `Ante ${V.config.ante} · you can't go all in till the finale`),
       slider, quick, h('div', { class: 'odds' }, winEl, loseEl), oddsEl),
     lockBtn, err);
+}
+
+function miniCard(c) {
+  if (c.hidden) return h('div', { class: 'mc back' });
+  return h('div', { class: `mc${c.s === '♥' || c.s === '♦' ? ' red' : ''}` }, h('b', {}, c.r), h('span', {}, c.s));
+}
+function bjScreen() {
+  const bj = V.bj; const mine = bj.hands.find(x => x.me); const err = h('div', { class: 'err' });
+  const move = async (m) => {
+    if (sending) return; sending = true; buzz(15);
+    app.querySelectorAll('.bj-btns button').forEach(b => { b.disabled = true; });
+    try { await api('bj', { pid, move: m }); } catch (e) { err.textContent = e.message; app.querySelectorAll('.bj-btns button').forEach(b => { b.disabled = false; }); }
+    sending = false;
+  };
+  const canDouble = mine.status === 'playing' && mine.cards.length === 2 && V.me.chips >= mine.bet * 2;
+  const statusLine = mine.status === 'bust' ? 'Bust. Unlucky.' : mine.status === 'blackjack' ? 'BLACKJACK!' : mine.status === 'stood' ? `Standing on ${mine.total}` : '';
+  if (mine.status === 'blackjack') buzz([40, 50, 40, 50, 120]); else if (mine.status === 'bust') buzz(150);
+  return h('div', {},
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, `Fast Blackjack · ${fmt(mine.bet)} on it${mine.doubled ? ' (doubled)' : ''}`), V.phase === 'bj-play' ? h('span', { class: 'clock', id: 'clock' }, '') : null),
+    h('div', { class: 'card center' },
+      h('div', { class: 'eyebrow' }, 'Dealer'),
+      h('div', { class: 'mini-hand' }, bj.dealer.map(miniCard)),
+      h('p', { style: 'margin:4px 0 0' }, bj.revealed ? `Dealer has ${bj.dealerTotal}` : `Showing ${bj.dealerTotal}`)),
+    h('div', { class: 'card center' },
+      h('div', { class: 'eyebrow' }, 'Your hand'),
+      h('div', { class: 'mini-hand big' }, mine.cards.map(miniCard)),
+      h('div', { class: 'amount', style: `font-size:52px; color:${mine.total > 21 ? 'var(--red-2)' : 'var(--gold-2)'}` }, mine.total),
+      mine.soft && mine.total < 21 ? h('div', { class: 'amount-sub' }, 'soft') : null,
+      statusLine ? h('h2', {}, statusLine) : null),
+    mine.status === 'playing' ? h('div', { class: 'bj-btns' },
+      h('button', { class: 'btn primary', onclick: () => move('hit') }, 'Hit'),
+      h('button', { class: 'btn primary', onclick: () => move('stand') }, 'Stand'),
+      canDouble ? h('button', { class: 'btn', onclick: () => move('double') }, `Double to ${fmt(mine.bet * 2)}`) : null) : h('p', { class: 'center' }, V.phase === 'bj-dealer' ? 'Dealer\'s drawing. Eyes on the telly.' : 'Waiting for the others…'),
+    err);
 }
 
 function answerScreen() {
@@ -407,7 +476,7 @@ function refresh(key) {
     list.replaceChildren(...sorted.map(p => h('li', { class: p.me ? 'me' : '' }, h('span', {}, p.name), h('span', {}, fmt(p.chips)))));
   }
 }
-setInterval(() => { if (V && ['betting', 'asking', 'snapping'].includes(V.phase)) refresh(); }, 250);
+setInterval(() => { if (V && ['betting', 'asking', 'snapping', 'bj-play'].includes(V.phase)) refresh(); }, 250);
 
 // keep the phone screen awake during the game (needs https, so the cloud version only)
 let wakeLock = null;

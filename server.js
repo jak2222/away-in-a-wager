@@ -36,6 +36,10 @@ const DEFAULTS = {
   selfieSeconds: 75,          // Selfie: time to take and send the photo
   selfiePrize: 25,            // Selfie: the bank pays the winner this much
   selfieRevealSeconds: 4,     // Selfie: time each photo gets on the telly before the next
+  bjBetSeconds: 15,           // Fast Blackjack: time to bet (or sit out)
+  bjPlaySeconds: 25,          // Fast Blackjack: time to hit or stand
+  bjBetCap: 25,               // Fast Blackjack: most you can bet on the hand
+  bjCardSeconds: 5,           // Fast Blackjack: the quick title card
   aiModel: 'claude-haiku-5-5',
   aiMaxCalls: 100,            // hard cap per server run, so a bug can't burn API credit
 };
@@ -130,7 +134,7 @@ function loadClips() {
     const segs = show && Array.isArray(show.segments) && show.segments.length ? show.segments : [{ type: 'clips', title: 'What Happens Next' }];
     const items = []; const segList = [];
     for (const raw of segs) {
-      const type = ['clips', 'quickfire', 'selfie'].includes(raw.type) ? raw.type : 'clips';
+      const type = ['clips', 'quickfire', 'selfie', 'blackjack'].includes(raw.type) ? raw.type : 'clips';
       let list = [];
       if (type === 'clips') {
         const exclude = new Set(raw.exclude || []);
@@ -138,19 +142,22 @@ function loadClips() {
         else list = allClips.filter(c => !raw.round || c.round === raw.round);
         list = list.filter(c => !exclude.has(c.id)).map(c => Object.assign({}, c));
       } else if (type === 'quickfire') list = readList(raw.file || 'quickfire.json').map(normQuestion);
+      else if (type === 'blackjack') list = Array.from({ length: Math.max(1, Math.min(5, Number(raw.hands) || 1)) }, (_, i) => ({ kind: 'blackjack', type: 'blackjack', id: `BJ-${segList.length + 1}-${i + 1}`, caption: 'Fast Blackjack', finale: false }));
       else list = readList(raw.file || 'selfies.json').map(normSelfie);
       if (Number.isInteger(raw.take) && raw.take > 0) list = list.slice(0, raw.take);
       if (!list.length) continue;
       const segIndex = segList.length;
-      const title = String(raw.title || (type === 'quickfire' ? 'Quick Fire' : type === 'selfie' ? 'Selfie' : list[0].round));
+      const title = String(raw.title || (type === 'quickfire' ? 'Quick Fire' : type === 'selfie' ? 'Selfie' : type === 'blackjack' ? 'Fast Blackjack' : list[0].round));
+      const interlude = type === 'blackjack';
+      const roundNo = interlude ? null : segList.filter(x => !x.interlude).length + 1;
       segList.push({
-        index: segIndex, type, title,
+        index: segIndex, type, title, interlude, roundNo,
         banner: String(raw.banner || (type === 'clips' ? 'What happens next?' : '')),
-        rules: Array.isArray(raw.rules) ? raw.rules.map(String).slice(0, 4) : [],
+        rules: Array.isArray(raw.rules) ? raw.rules.map(String).slice(0, 4) : interlude ? ['One hand each, all against the dealer', 'Blackjack pays 3 to 2', `Max ${config.bjBetCap} chips`] : [],
         from: items.length, count: list.length,
       });
       list.forEach((it, k) => {
-        it.seg = segIndex; it.n = k + 1; it.of = list.length; it.round = title;
+        it.seg = segIndex; it.n = k + 1; it.of = list.length; it.round = title; it.roundNo = roundNo; it.interlude = interlude;
         items.push(it);
       });
     }
@@ -194,6 +201,7 @@ function freshGame(keepPlayers) {
     roundCardFor: null, // which round's title card has been shown
     snapped: {},      // selfie round: who's sent a photo
     selfie: null,     // selfie round: the judge's verdict
+    bj: null,         // blackjack: the shoe, the dealer and everyone's hand
   };
 }
 
@@ -201,10 +209,10 @@ let game = null;
 game = (!FRESH && readJSON(STATE_FILE, null)) || freshGame(false);
 if (!game.players) game = freshGame(false);
 // If the server restarted mid-clip, park the game on that clip's intro so the host can replay it.
-if (['playing', 'betting', 'closed', 'revealing', 'judging', 'asking', 'snapping', 'selfie-judging', 'gallery', 'round'].includes(game.phase)) {
+if (['playing', 'betting', 'closed', 'revealing', 'judging', 'asking', 'snapping', 'selfie-judging', 'gallery', 'round', 'bj-play', 'bj-dealer'].includes(game.phase)) {
   game.phase = 'intro'; game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.betDeadline = null;
 }
-game.snapped = {}; game.selfie = null;
+game.snapped = {}; game.selfie = null; game.bj = null;
 game.autoAt = null; game.autoLabel = null;
 if (!game.judgeNotes) game.judgeNotes = {};
 loadClips();
@@ -227,6 +235,7 @@ function betLimits(chips, clip) {
   const min = Math.min(config.ante, chips);
   let max = clip && clip.finale ? chips : chips - 1; // no all-in until the finale
   if (clip && clip.kind === 'quiz') max = Math.min(max, config.quizBetCap);
+  if (clip && clip.kind === 'blackjack') max = Math.min(max, config.bjBetCap, Math.floor(chips / 2) || 1); // room to double
   if (max < min) max = min;
   return { min, max };
 }
@@ -481,12 +490,144 @@ function crown(pid) {
   scheduleAuto(config.resultsSeconds, 'Chip count', () => { if (game.phase === 'results') game.phase = 'leaderboard'; });
 }
 
+// ---------------------------------------------------------------- Fast Blackjack
+// Everyone plays one hand against the dealer at the same time. Four decks, fresh shoe every hand.
+// Dealer stands on all 17s. Blackjack pays 3:2, a win 1:1, a push gets your stake back. You can double on your first two cards.
+const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
+const SUITS = ['♠', '♥', '♦', '♣'];
+function newShoe() {
+  const shoe = [];
+  for (let d = 0; d < 4; d++) for (const s of SUITS) for (const r of RANKS) shoe.push({ r, s });
+  for (let i = shoe.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [shoe[i], shoe[j]] = [shoe[j], shoe[i]]; }
+  return shoe;
+}
+function handValue(cards) {
+  let total = 0; let aces = 0;
+  for (const c of cards) { if (c.r === 'A') { aces++; total += 11; } else total += ['J', 'Q', 'K'].includes(c.r) ? 10 : Number(c.r); }
+  while (total > 21 && aces) { total -= 10; aces--; }
+  return { total, soft: aces > 0 };
+}
+let bjTimer = null; let bjToken = 0;
+function bjStop() { clearTimeout(bjTimer); bjTimer = null; bjToken++; }
+function bjDeal() {
+  const shoe = newShoe();
+  const hands = {};
+  for (const p of playersInOrder()) {
+    const bet = game.bets[p.id];
+    if (!bet || bet.sitout || !bet.amount) continue;
+    hands[p.id] = { cards: [], status: 'playing', doubled: false };
+  }
+  const order = Object.keys(hands);
+  const dealer = [];
+  for (let round = 0; round < 2; round++) { for (const id of order) hands[id].cards.push(shoe.pop()); dealer.push(shoe.pop()); }
+  for (const id of order) if (handValue(hands[id].cards).total === 21) hands[id].status = 'blackjack';
+  game.bj = { shoe, dealer, hands, order, revealed: false };
+  if (!order.length) { game.bj.revealed = true; return bjSettle(); }
+  if (order.every(id => hands[id].status !== 'playing')) return bjDealerPlay();
+  game.phase = 'bj-play';
+  game.betTotal = config.bjPlaySeconds;
+  game.betDeadline = Date.now() + config.bjPlaySeconds * 1000;
+  clearTimeout(betTimer);
+  betTimer = setTimeout(() => { if (game.phase === 'bj-play') { bjStandAll(); broadcast(); } }, config.bjPlaySeconds * 1000 + 300);
+}
+function bjStandAll() {
+  for (const id of game.bj.order) if (game.bj.hands[id].status === 'playing') game.bj.hands[id].status = 'stood';
+  bjDealerPlay();
+}
+function bjMove(pid, move) {
+  const bj = game.bj; const hand = bj && bj.hands[pid];
+  if (!hand) throw new Error('You\'re not in this hand');
+  if (hand.status !== 'playing') throw new Error('Your hand\'s done');
+  if (move === 'double') {
+    const bet = game.bets[pid]; const p = game.players[pid];
+    if (hand.cards.length !== 2) throw new Error('You can only double on your first two cards');
+    if (p.chips < bet.amount * 2) throw new Error('Not enough chips to double');
+    bet.amount *= 2; hand.doubled = true;
+    hand.cards.push(bj.shoe.pop());
+    hand.status = handValue(hand.cards).total > 21 ? 'bust' : 'stood';
+  } else if (move === 'hit') {
+    hand.cards.push(bj.shoe.pop());
+    const v = handValue(hand.cards).total;
+    if (v > 21) hand.status = 'bust'; else if (v === 21) hand.status = 'stood';
+  } else if (move === 'stand') hand.status = 'stood';
+  else throw new Error('Hit, stand or double');
+  if (bj.order.every(id => bj.hands[id].status !== 'playing')) { clearTimeout(betTimer); bjDealerPlay(); }
+}
+function bjDealerPlay() {
+  const bj = game.bj;
+  game.betDeadline = null;
+  game.phase = 'bj-dealer';
+  bj.revealed = true;
+  const token = ++bjToken;
+  const live = bj.order.some(id => bj.hands[id].status === 'stood'); // only draw if someone's still in it
+  const step = () => {
+    if (token !== bjToken || game.phase !== 'bj-dealer') return;
+    if (live && handValue(bj.dealer).total < 17) {
+      bj.dealer.push(bj.shoe.pop());
+      broadcast();
+      bjTimer = setTimeout(step, 1300);
+    } else bjTimer = setTimeout(() => { if (token === bjToken && game.phase === 'bj-dealer') { bjSettle(); broadcast(); } }, 1600);
+  };
+  bjTimer = setTimeout(step, 1500); // let the hole card flip first
+}
+function bjSettle() {
+  const bj = game.bj; const clip = currentClip();
+  const d = handValue(bj.dealer); const dealerBJ = d.total === 21 && bj.dealer.length === 2;
+  const beforeChips = Object.fromEntries(Object.values(game.players).map(p => [p.id, p.chips]));
+  game.undo = { players: beforeChips };
+  const rows = [];
+  for (const id of bj.order) {
+    const hand = bj.hands[id]; const p = game.players[id]; const bet = game.bets[id];
+    if (!p || !bet) continue;
+    const v = handValue(hand.cards).total;
+    let outcome, delta;
+    if (hand.status === 'bust') { outcome = 'Bust'; delta = -bet.amount; }
+    else if (hand.status === 'blackjack') { outcome = dealerBJ ? 'Push' : 'Blackjack!'; delta = dealerBJ ? 0 : Math.round(bet.amount * 1.5); }
+    else if (dealerBJ) { outcome = 'Dealer blackjack'; delta = -bet.amount; }
+    else if (d.total > 21 || v > d.total) { outcome = 'Win'; delta = bet.amount; }
+    else if (v === d.total) { outcome = 'Push'; delta = 0; }
+    else { outcome = 'Lose'; delta = -bet.amount; }
+    hand.outcome = outcome; hand.delta = delta;
+    p.chips = Math.max(0, p.chips + delta);
+    rows.push({ pid: id, name: p.name, answer: outcome, amount: bet.amount, auto: false, correct: delta > 0, before: beforeChips[id], delta, after: p.chips, note: '' });
+  }
+  rows.sort((a, b) => b.delta - a.delta);
+  const cards = [];
+  const bjWinner = rows.find(r => r.answer === 'Blackjack!');
+  if (bjWinner) cards.push({ kind: 'win', text: `${bjWinner.name} hit blackjack (+${bjWinner.delta})` });
+  if (d.total > 21 && rows.length) cards.push({ kind: 'win', text: 'The dealer bust. Drinks are on the house' });
+  else if (rows.length && rows.every(r => r.delta < 0)) cards.push({ kind: 'bank', text: 'The house wins. It always does' });
+  game.lastResult = {
+    kind: 'blackjack', clipId: clip.id, right: rows.filter(r => r.delta > 0).length, wrong: rows.filter(r => r.delta < 0).length,
+    raw: 0, multiplier: 0, capped: false, correctIndex: null,
+    correctText: d.total > 21 ? `Dealer bust on ${d.total}` : dealerBJ ? 'Dealer blackjack' : `Dealer stands on ${d.total}`,
+    rows, beforeChips, highlights: cards,
+  };
+  game.roundsPlayed += 1;
+  game.phase = 'results';
+  const last = game.clipIndex + 1 >= clips.length;
+  scheduleAuto(config.resultsSeconds + 2, last ? 'Chip count' : 'Next round', () => { if (game.phase === 'results') { if (last) game.phase = 'leaderboard'; else nextItem(); } });
+}
+function bjView(viewerPid) {
+  const bj = game.bj; if (!bj) return null;
+  const dealer = bj.revealed ? bj.dealer : [bj.dealer[0], { hidden: true }];
+  const dv = handValue(bj.revealed ? bj.dealer : [bj.dealer[0]]);
+  return {
+    revealed: bj.revealed, dealer, dealerTotal: dv.total, dealerSoft: dv.soft,
+    hands: bj.order.map(id => {
+      const hand = bj.hands[id]; const v = handValue(hand.cards); const bet = game.bets[id];
+      return { pid: viewerPid === undefined ? id : undefined, me: id === viewerPid, name: game.players[id] ? game.players[id].name : '?', cards: hand.cards, total: v.total, soft: v.soft,
+        status: hand.status, doubled: hand.doubled, bet: bet ? bet.amount : 0, outcome: hand.outcome || null, delta: hand.delta };
+    }),
+  };
+}
+
 // ---------------------------------------------------------------- phase changes
 let betTimer = null;
 function openBets() {
   cancelAuto();
   const clip = currentClip();
-  const secs = clip && clip.kind === 'quiz' ? config.quizBetSeconds : config.betSeconds;
+  const secs = clip && clip.kind === 'quiz' ? config.quizBetSeconds : clip && clip.kind === 'blackjack' ? config.bjBetSeconds : config.betSeconds;
   game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.lastResult = null;
   game.betTotal = secs;
   game.betDeadline = Date.now() + secs * 1000;
@@ -497,10 +638,11 @@ function openBets() {
 function closeBets() {
   clearTimeout(betTimer);
   const clip = currentClip();
+  game.betDeadline = null;
+  if (clip && clip.kind === 'blackjack') return bjDeal(); // no bet, no hand
   for (const p of activePlayers()) {       // anyone who didn't lock in pays the ante with no answer
     if (!game.bets[p.id]) game.bets[p.id] = { answer: null, amount: betLimits(p.chips, clip).min, auto: true };
   }
-  game.betDeadline = null;
   if (clip && clip.kind === 'quiz') return openAsking();
   game.phase = 'closed';
   scheduleAuto(config.revealCountdownSeconds, 'Reveal', () => { if (game.phase === 'closed') game.phase = 'revealing'; });
@@ -528,9 +670,10 @@ function toIntro() {
   if (clip && clip.n === 1 && game.roundCardFor !== clip.seg) { // new round: title card first
     game.roundCardFor = clip.seg;
     game.phase = 'round';
-    scheduleAuto(config.roundCardSeconds, 'Start the round', () => { if (game.phase === 'round') toIntro(); });
+    scheduleAuto(clip.interlude ? config.bjCardSeconds : config.roundCardSeconds, clip.kind === 'blackjack' ? 'Place your bets' : 'Start the round', () => { if (game.phase === 'round') toIntro(); });
     return;
   }
+  if (clip && clip.kind === 'blackjack') return openBets(); // straight to the bets
   game.phase = 'intro';
   if (clip && clip.kind === 'quiz') scheduleAuto(config.introSeconds - 2, 'Open bets', () => { if (game.phase === 'intro') openBets(); });
   else if (clip && clip.kind === 'selfie') scheduleAuto(config.introSeconds + 2, 'Cameras out', () => { if (game.phase === 'intro') openSnaps(); });
@@ -545,6 +688,7 @@ function nextItem() {
 function resetClipState() {
   game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.lastResult = null; game.undo = null;
   binSelfies(); game.selfie = null;
+  bjStop(); game.bj = null;
 }
 function allLockedIn() {
   const act = activePlayers();
@@ -565,6 +709,8 @@ const hostActions = {
     openBets();
   },
   'close-bets'() { if (game.phase !== 'betting') throw new Error('Bets are not open'); closeBets(); },
+  'bj-settle'() { if (game.phase !== 'bj-dealer') throw new Error('The dealer isn\'t done'); bjStop(); bjSettle(); },
+  'bj-stand-all'() { if (game.phase !== 'bj-play') throw new Error('Nobody\'s playing a hand'); clearTimeout(betTimer); bjStandAll(); },
   'close-answers'() { if (game.phase !== 'asking') throw new Error('Not taking answers'); closeAsking(); },
   'close-snaps'() { if (game.phase !== 'snapping') throw new Error('Cameras are not out'); closeSnaps(); },
   crown(body) {
@@ -597,6 +743,10 @@ const hostActions = {
     game.undo = null; game.lastResult = null; game.roundsPlayed = Math.max(0, game.roundsPlayed - 1);
     const kind = currentClip().kind;
     if (kind === 'selfie') { game.phase = 'gallery'; return; }
+    if (kind === 'blackjack') { // put the hand back as it was before the payout
+      for (const h of Object.values(game.bj.hands)) { delete h.outcome; delete h.delta; }
+      game.phase = 'bj-dealer'; return;
+    }
     game.phase = currentClip().type === 'open' ? 'judging' : 'closed';
     if (game.phase === 'judging' && game.aiStatus === 'thinking') game.aiStatus = 'done';
   },
@@ -653,7 +803,7 @@ const QUESTION_SHOWN = ['asking', 'closed', 'results', 'leaderboard', 'finished'
 function publicClip(clip, withAnswer) {
   if (!clip) return null;
   const seg = segments[clip.seg] || {};
-  const base = { kind: clip.kind, id: clip.id, round: clip.round, caption: clip.caption, type: clip.type, finale: clip.finale, n: clip.n, of: clip.of, seg: clip.seg, banner: seg.banner || '' };
+  const base = { kind: clip.kind, id: clip.id, round: clip.round, caption: clip.caption, type: clip.type, finale: clip.finale, n: clip.n, of: clip.of, seg: clip.seg, banner: seg.banner || '', roundNo: clip.roundNo, interlude: !!clip.interlude };
   if (clip.kind === 'quiz') {
     Object.assign(base, { category: clip.category });
     if (withAnswer || QUESTION_SHOWN.includes(game.phase)) Object.assign(base, { question: clip.question, options: clip.options });
@@ -661,6 +811,8 @@ function publicClip(clip, withAnswer) {
     return base;
   }
   if (clip.kind === 'selfie') return Object.assign(base, { prompt: clip.prompt });
+  if (clip.kind === 'blackjack') return Object.assign(base, { interlude: true });
+  base.roundNo = clip.roundNo;
   Object.assign(base, { hint: clip.hint, options: clip.options });
   if (withAnswer) Object.assign(base, {
     file: clip.file, url: clip.file ? `/clips/${encodeURIComponent(clip.file)}` : '', available: clipFileExists(clip),
@@ -696,6 +848,7 @@ function hostView() {
     betTotal: game.betTotal,
     selfie: selfieView(true),
     selfiesIn: Object.keys(selfies).length,
+    bj: bjView(),
     clipsError,
     clip: publicClip(clip, true),
     players: playersInOrder().map(p => ({
@@ -729,10 +882,11 @@ function playerView(pid) {
     clip: publicClip(clip, false),
     clipNumber: game.clipIndex + 1,
     clipCount: clips.length,
-    segment: currentSeg() ? { title: currentSeg().title, rules: currentSeg().rules, index: currentSeg().index } : null,
+    segment: currentSeg() ? { title: currentSeg().title, rules: currentSeg().rules, index: currentSeg().index, roundNo: currentSeg().roundNo, interlude: currentSeg().interlude } : null,
     betDeadline: game.betDeadline,
     betTotal: game.betTotal,
     selfie: selfieView(false),
+    bj: bjView(pid),
     autoAt: game.autoAt, autoLabel: game.autoLabel, aiStatus: game.aiStatus,
     players: playersInOrder().map(p => ({
       name: p.name, chips: p.chips, locked: !!game.bets[p.id], me: p.id === pid, snapped: !!game.snapped[p.id],
@@ -750,6 +904,7 @@ function playerView(pid) {
         correctText: game.lastResult.correctText, multiplier: game.lastResult.multiplier,
         right: game.lastResult.right, wrong: game.lastResult.wrong,
         kind: game.lastResult.kind, reason: game.lastResult.reason || '', prize: game.lastResult.prize || 0,
+        outcome: row ? row.answer : null,
         iWon: game.lastResult.winner === pid,
       };
     }
@@ -911,11 +1066,17 @@ async function handleApi(req, res, url) {
     if (game.bets[p.id]) return sendJSON(res, 409, { error: 'Already locked in' });
     if (p.chips <= 0) return sendJSON(res, 409, { error: 'You are out of chips' });
     const clip = currentClip();
+    if (clip.kind === 'blackjack' && body.sitout) {
+      game.bets[p.id] = { answer: null, amount: 0, auto: false, sitout: true };
+      if (allLockedIn()) closeBets();
+      broadcast();
+      return sendJSON(res, 200, { ok: true });
+    }
     const { min, max } = betLimits(p.chips, clip);
     const amount = Math.round(Number(body.amount));
     if (!Number.isFinite(amount) || amount < min || amount > max) return sendJSON(res, 400, { error: `Bet between ${min} and ${max}` });
     let answer;
-    if (clip.kind === 'quiz') answer = null; // you bet on the subject, the question comes after
+    if (clip.kind === 'quiz' || clip.kind === 'blackjack') answer = null; // you bet first, the question or the cards come after
     else if (clip.type === 'choice') {
       answer = Number(body.answer);
       if (!Number.isInteger(answer) || answer < 0 || answer >= clip.options.length) return sendJSON(res, 400, { error: 'Pick an option' });
@@ -925,6 +1086,15 @@ async function handleApi(req, res, url) {
     }
     game.bets[p.id] = { answer, amount, auto: false };
     if (allLockedIn()) closeBets();
+    broadcast();
+    return sendJSON(res, 200, { ok: true });
+  }
+
+  if (route === 'bj' && req.method === 'POST') { // blackjack: hit, stand or double
+    const p = game.players[body.pid];
+    if (!p) return sendJSON(res, 404, { error: 'You are not in this game — rejoin' });
+    if (game.phase !== 'bj-play') return sendJSON(res, 409, { error: 'Too late, the dealer\'s playing' });
+    try { bjMove(p.id, String(body.move || '')); } catch (e) { return sendJSON(res, 409, { error: e.message }); }
     broadcast();
     return sendJSON(res, 200, { ok: true });
   }

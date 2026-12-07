@@ -49,6 +49,7 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 
 - **Quick Fire** (`quickfire.json`): the subject shows, everyone bets blind (max 20 chips), then the question drops with 15 seconds to tap an answer. It runs itself from question to question. `take` sets how many questions get played.
 - **Clip rounds** (`clips.json`): What Happens Next and Make It or Fail pull their clips by `round` name. `banner` is the line on screen when the clip freezes.
+- **Fast Blackjack** (`"type": "blackjack"`): a quick hand between rounds. Everyone bets (max 25) or sits out, plays hit, stand or double on their phone, then the dealer draws to 17 on the telly. Blackjack pays 3 to 2. It isn't numbered as a round, and `hands` sets how many hands it plays.
 - **Selfie** (`selfies.json`): the phone opens its camera, everyone sends a photo, Claude picks a winner and roasts the rest, and the bank pays the winner 25 chips. Each prompt has a `brief` telling Claude what to reward. The photos only live in the server's memory, get sent to Claude for judging, and are deleted as soon as the prompt's over. With no API key, the dealer taps the winning photo.
 
 ## Clips

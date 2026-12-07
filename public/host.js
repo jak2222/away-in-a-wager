@@ -118,6 +118,7 @@ function sounds(prev, next) {
   if (next.players.length > prev.players.length) { beep(660, 0.1, 'triangle'); beep(990, 0.14, 'triangle', 0.05, 0.08); }
   if (next.phase === 'closed' && prev.phase === 'betting') beep(110, 0.35, 'sine', 0.12);
   if (next.phase === 'results' && prev.phase !== 'results' && !(next.lastResult && next.lastResult.kind === 'selfie')) [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.22, 'triangle', 0.06, i * 0.09));
+  if (next.phase === 'results' && prev.phase !== 'results' && next.lastResult && next.lastResult.kind === 'blackjack' && /bust/i.test(next.lastResult.correctText)) setTimeout(fanfare, 300);
   if (next.phase === 'asking' && prev.phase !== 'asking') { beep(220, 0.12, 'sawtooth', 0.05); beep(880, 0.18, 'triangle', 0.06, 0.1); }
   if (next.phase === 'snapping' && prev.phase === 'snapping' && next.selfiesIn > prev.selfiesIn) shutter();
   if (next.phase === 'asking' && prev.phase === 'asking' && next.players.filter(p => p.answered).length > prev.players.filter(p => p.answered).length) beep(1320, 0.07, 'triangle');
@@ -269,7 +270,7 @@ function render() {
   $('#pot').textContent = '£' + fmt(S.pot);
   const where = {
     lobby: 'Doors open', finished: 'Cashing out', leaderboard: 'Chip count',
-  }[S.phase] || (clip ? (S.phase === 'round' ? `Round ${clip.seg + 1} · ${clip.round}` : `Round ${clip.seg + 1} · ${clip.round} · ${clip.n} of ${clip.of}${clip.finale ? ' · FINALE' : ''}`) : '');
+  }[S.phase] || (clip ? (clip.interlude ? `Between rounds · ${clip.round}` : S.phase === 'round' ? `Round ${clip.roundNo} · ${clip.round}` : `Round ${clip.roundNo} · ${clip.round} · ${clip.n} of ${clip.of}${clip.finale ? ' · FINALE' : ''}`) : '');
   $('#where').textContent = where;
 
   renderRail();
@@ -298,6 +299,8 @@ function renderRail() {
     if (S.phase === 'betting') { tag = p.locked ? 'Locked in' : 'Thinking…'; tagYes = p.locked; }
     if (S.phase === 'asking') { tag = p.answered ? 'Answered' : 'Thinking…'; tagYes = p.answered; }
     if (S.phase === 'snapping') { tag = p.snapped ? 'Photo in' : 'Posing…'; tagYes = p.snapped; }
+    if (S.clip && S.clip.kind === 'blackjack' && S.phase === 'betting' && p.bet) tag = p.bet.sitout ? 'Sitting out' : `In for ${fmt(p.bet.amount)}`;
+    if (S.phase === 'bj-play' && S.bj) { const hd = S.bj.hands.find(x => x.pid === p.id); tag = !hd ? 'Sitting out' : hd.status === 'playing' ? 'Thinking…' : hd.status === 'bust' ? 'Bust' : hd.status === 'blackjack' ? 'Blackjack!' : `Stands on ${hd.total}`; tagYes = hd && hd.status !== 'playing'; }
     if (S.phase === 'closed' || S.phase === 'revealing') { tag = p.bet ? `Stake ${fmt(p.bet.amount)}` : ''; tagYes = true; }
     const hot = (S.phase === 'betting' && p.locked) || (S.phase === 'asking' && p.answered) || (S.phase === 'snapping' && p.snapped);
     const seat = h('div', { class: `seat${hot ? ' locked' : ''}${p.online ? '' : ' offline'}${p.chips <= 0 ? ' bust' : ''}`, 'data-pid': p.id },
@@ -403,7 +406,7 @@ function updateTimer(root) {
   if (sec <= 5 && sec > 0 && sec !== lastTickSecond && root === undefined) beep(660, 0.05, 'square', 0.03);
   lastTickSecond = sec;
 }
-setInterval(() => { if (S && ['betting', 'asking', 'snapping'].includes(S.phase)) updateTimer(); }, 200);
+setInterval(() => { if (S && ['betting', 'asking', 'snapping', 'bj-play'].includes(S.phase)) updateTimer(); }, 200);
 
 function autoLeft() { return S && S.autoAt ? Math.max(0, Math.ceil((S.autoAt - (Date.now() + clockOffset)) / 1000)) : 0; }
 let lastAutoSecond = null;
@@ -590,9 +593,9 @@ function renderNewRounds(c, clip) {
     if (key === contentKey) return true;
     contentKey = key; clearGallery(); c.replaceChildren();
     const seg = S.segments[clip.seg] || { title: clip.round, rules: [] };
-    c.append(h('div', { class: 'roundcard' },
+    c.append(h('div', { class: `roundcard${seg.interlude ? ' interlude' : ''}` },
       h('div', { class: 'rc-chip' }, h('div', { class: 'chip', style: '--c:var(--red)' })),
-      h('div', { class: 'rc-num' }, `Round ${ROUND_WORDS[clip.seg] || clip.seg + 1}`),
+      h('div', { class: 'rc-num' }, seg.interlude ? 'Between rounds' : `Round ${ROUND_WORDS[(seg.roundNo || 1) - 1] || seg.roundNo}`),
       h('div', { class: 'rc-title' }, seg.title),
       seg.rules && seg.rules.length ? h('ul', { class: 'rc-rules' }, seg.rules.map((r, i) => h('li', { style: `animation-delay:${0.9 + i * 0.45}s` }, r))) : null,
       S.autoAt ? h('div', { class: 'eyebrow rc-auto' }, 'Starting in ', h('span', { 'data-count': '1' }, autoLeft()), '…') : null));
@@ -600,6 +603,13 @@ function renderNewRounds(c, clip) {
     return true;
   }
   if (!clip || clip.kind === 'clip') { if (contentKey.startsWith('gallery')) clearGallery(); return false; }
+
+  // ---- Fast Blackjack
+  if (clip.kind === 'blackjack' && ['betting', 'bj-play', 'bj-dealer', 'results'].includes(S.phase)) {
+    contentKey = ''; clearGallery(); c.replaceChildren();
+    c.append(blackjackTable(clip));
+    return true;
+  }
 
   // ---- Quick Fire
   if (clip.kind === 'quiz' && ['intro', 'betting', 'asking', 'closed', 'results'].includes(S.phase)) {
@@ -734,6 +744,72 @@ function renderNewRounds(c, clip) {
   return false;
 }
 
+// ---- cards
+const bjSeen = {}; // how many cards of each hand are already on screen, so only new ones fly in
+function cardEl(c, fresh, delay, flip) {
+  if (c.hidden) return h('div', { class: `pcard back${fresh ? ' deal' : ''}`, style: `animation-delay:${delay}s` });
+  const red = c.s === '♥' || c.s === '♦';
+  return h('div', { class: `pcard${red ? ' red' : ''}${fresh ? ' deal' : ''}${flip ? ' flip' : ''}`, style: `animation-delay:${delay}s` },
+    h('div', { class: 'tl' }, c.r, h('span', {}, c.s)), h('div', { class: 'mid' }, c.s), h('div', { class: 'br' }, c.r, h('span', {}, c.s)));
+}
+function handEl(key, cards, startDelay, revealedNow) {
+  const seen = bjSeen[key] || 0;
+  let d = startDelay;
+  const els = cards.map((c, i) => {
+    const fresh = i >= seen || (revealedNow && i === 1);
+    const el = cardEl(c, fresh, fresh ? d : 0, revealedNow && i === 1);
+    if (fresh) d += 0.22;
+    return el;
+  });
+  if (cards.length > seen) { for (let i = seen; i < cards.length; i++) setTimeout(() => beep(1800 + Math.random() * 400, 0.025, 'square', 0.02), (startDelay + (i - seen) * 0.22) * 1000); }
+  bjSeen[key] = cards.length;
+  return { el: h('div', { class: 'hand' }, els), next: d };
+}
+function blackjackTable(clip) {
+  const bj = S.bj; const R = S.phase === 'results' ? S.lastResult : null;
+  const wrap = h('div', { class: 'bj' });
+  if (S.phase === 'betting') {
+    const inn = S.players.filter(p => p.bet && !p.bet.sitout); const active = S.players.filter(p => p.chips > 0).length;
+    wrap.append(timerEl(),
+      h('div', { class: 'eyebrow' }, 'Fast Blackjack'),
+      h('div', { class: 'bj-title slam' }, 'Place your bets'),
+      h('div', { class: 'felt-print' }, `Blackjack pays 3 to 2 · Dealer stands on 17 · Max ${S.config.bjBetCap}`),
+      h('div', { class: 'bj-seats' }, S.players.filter(p => p.chips > 0).map(p => h('div', { class: `bj-seat${p.bet ? '' : ' empty'}` },
+        h('div', { class: 'nm' }, p.name),
+        p.bet ? (p.bet.sitout ? h('div', { class: 'sub' }, 'Sitting out') : h('div', { class: 'stack-chip' }, h('div', { class: 'chip' }), h('b', {}, fmt(p.bet.amount)))) : h('div', { class: 'sub' }, 'Thinking…')))),
+      h('div', { class: 'qf-count' }, `${S.players.filter(p => p.bet).length} of ${active} in`));
+    return wrap;
+  }
+  if (!bj) return wrap;
+  const revealedNow = bj.revealed && !bjSeen[`${clip.id}|rev`];
+  if (bj.revealed) bjSeen[`${clip.id}|rev`] = true;
+  if (S.phase === 'bj-play' || S.phase === 'bj-dealer') wrap.append(S.phase === 'bj-play' ? timerEl() : null);
+  const dealer = handEl(`${clip.id}|dealer`, bj.dealer, 0, revealedNow);
+  const dealerBust = bj.revealed && bj.dealerTotal > 21;
+  wrap.append(h('div', { class: 'bj-dealer' },
+    h('div', { class: 'eyebrow' }, 'Dealer'),
+    dealer.el,
+    h('div', { class: `total${dealerBust ? ' bust' : ''}` }, bj.revealed ? (dealerBust ? `Bust · ${bj.dealerTotal}` : bj.dealerTotal) : `${bj.dealerTotal} showing`)));
+  wrap.append(h('div', { class: 'felt-print' }, R ? R.correctText : S.phase === 'bj-dealer' ? 'Dealer draws to 16, stands on 17' : 'Blackjack pays 3 to 2 · Dealer stands on 17'));
+  let delay = dealer.next;
+  wrap.append(h('div', { class: 'bj-seats' }, bj.hands.map(hd => {
+    const hand = handEl(`${clip.id}|${hd.pid}`, hd.cards, delay, false); delay = Math.max(delay, hand.next - 0.3);
+    let badge = null;
+    if (hd.outcome) badge = h('div', { class: `badge ${hd.delta > 0 ? 'up' : hd.delta < 0 ? 'down' : 'flat'}` }, `${hd.outcome} ${hd.delta ? signed(hd.delta) : ''}`);
+    else if (hd.status === 'bust') badge = h('div', { class: 'badge down' }, 'Bust');
+    else if (hd.status === 'blackjack') badge = h('div', { class: 'badge gold' }, 'Blackjack!');
+    else if (hd.status === 'stood') badge = h('div', { class: 'badge' }, 'Stands');
+    else badge = h('div', { class: 'badge thinking' }, 'Thinking…');
+    return h('div', { class: `bj-seat${hd.status === 'playing' ? ' live' : ''}${hd.delta > 0 ? ' won' : ''}` },
+      h('div', { class: 'nm' }, hd.name, h('span', { class: 'bet' }, ` · ${fmt(hd.bet)}${hd.doubled ? ' (doubled)' : ''}`)),
+      hand.el,
+      h('div', { class: `total${hd.total > 21 ? ' bust' : ''}` }, hd.soft && hd.total < 21 ? `${hd.total} (soft)` : hd.total),
+      badge);
+  })));
+  if (!bj.hands.length) wrap.append(h('div', { class: 'lead', style: 'margin:2vh auto' }, 'Everyone sat this one out. The dealer shuffles, alone.'));
+  return wrap;
+}
+
 // a bit of theatre
 function drumroll(sec) { for (let t = 0; t < sec; t += 0.055) beep(70 + Math.random() * 25, 0.05, 'triangle', 0.05 + t * 0.03, t); }
 function fanfare() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => beep(f, i > 3 ? 0.4 : 0.16, 'triangle', 0.07, i * 0.13)); }
@@ -800,7 +876,9 @@ function renderControls() {
       btn('Freeze here & open bets', () => { video.pause(); stopWatching(); post('open-bets'); });
       btn('Restart clip', () => { lastPhaseKey = ''; render(); });
       break;
-    case 'betting': btn('Close bets', () => post('close-bets'), { primary: true }); break;
+    case 'betting': btn(kind === 'blackjack' ? 'Deal' : 'Close bets', () => post('close-bets'), { primary: true }); break;
+    case 'bj-play': btn('Stand everyone & play the dealer', () => post('bj-stand-all'), { primary: true }); break;
+    case 'bj-dealer': btn('Skip to the payout', () => post('bj-settle'), { primary: !S.autoAt }); break;
     case 'closed': btn(kind === 'quiz' ? 'Show the answer' : S.autoAt ? 'Reveal now  ▶' : 'Reveal  ▶', () => post('reveal'), { primary: true }); break;
     case 'revealing': btn('Skip to the result', () => { video.pause(); stopWatching(); post('revealed'); }); break;
     case 'judging': {
@@ -810,6 +888,7 @@ function renderControls() {
     }
     case 'results':
       if (kind === 'quiz' && clip.n < clip.of) btn(S.autoAt ? 'Next question now  →' : 'Next question  →', () => post('next'), { primary: true });
+      else if (kind === 'blackjack' && !last) btn(nextLabel, () => post('next'), { primary: true });
       else btn('Chip count', () => post('leaderboard'), { primary: true });
       btn('Undo payout', () => post('undo'), { disabled: !S.canUndo });
       break;
@@ -838,7 +917,7 @@ function renderDrawer() {
     h('h3', {}, 'Running order'),
     S.segments.map(seg => [
       h('div', { class: 'row', style: 'border-top-color:var(--line)' },
-        h('b', { class: 'grow', style: 'color:var(--gold-2)' }, `Round ${seg.index + 1} · ${seg.title} (${seg.count})`),
+        h('b', { class: 'grow', style: 'color:var(--gold-2)' }, seg.interlude ? `${seg.title} (interlude)` : `Round ${seg.roundNo} · ${seg.title} (${seg.count})`),
         h('button', { class: 'btn small primary', onclick: () => post('segment', { index: seg.index }) }, 'Play round')),
       S.clips.map((c, i) => c.seg !== seg.index ? null : h('div', { class: 'row', style: 'padding-left:12px' },
         h('span', { class: 'grow' }, c.kind === 'clip' ? `${c.id} · ${c.type === 'choice' ? 'buttons' : 'typed'}` : c.id, c.finale ? ' · finale' : ''),

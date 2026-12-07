@@ -11,16 +11,26 @@
       ]
     },
     {
+      "type": "blackjack",
+      "title": "Fast Blackjack"
+    },
+    {
       "type": "clips",
       "title": "What Happens Next",
       "round": "What Happens Next",
-      "exclude": ["TEST-00"],
+      "exclude": [
+        "TEST-00"
+      ],
       "banner": "What happens next?",
       "rules": [
         "The clip freezes right before it all goes off",
         "Bet on what happens next",
         "The fewer of you who call it, the more it pays"
       ]
+    },
+    {
+      "type": "blackjack",
+      "title": "Fast Blackjack"
     },
     {
       "type": "clips",
@@ -31,6 +41,10 @@
         "Do they make it, or do they stack it?",
         "Two options, so back yourself"
       ]
+    },
+    {
+      "type": "blackjack",
+      "title": "Fast Blackjack"
     },
     {
       "type": "selfie",
