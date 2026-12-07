@@ -88,6 +88,7 @@ function render() {
   const fullKey = `${key}|${clipKey}`;
 
   if (fullKey !== screenKey) {
+    if (key !== 'snap') stopCamera();
     screenKey = fullKey;
     app.replaceChildren(build(key));
     window.scrollTo(0, 0);
@@ -412,37 +413,86 @@ function answerScreen() {
     h('div', { class: 'opts' }, btns), err);
 }
 
-// shrink the photo on the phone so it sends fast: 720px on the long side, JPEG
+// ------------------------------------------------------------------ the camera
+// The camera runs inside the page (live preview + shutter) rather than handing off to the phone's camera app,
+// which can come back black. If the browser won't share the camera, you can pick a photo instead.
+let camStream = null;
+function stopCamera() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
+function toJpeg(source, w, hgt, mirror, portrait) {
+  let sx = 0, sy = 0, sw = w, sh = hgt;
+  if (portrait) { // crop to the same 3:4 frame as the live preview
+    const r = 3 / 4;
+    if (w / hgt > r) { sw = hgt * r; sx = (w - sw) / 2; } else { sh = w / r; sy = (hgt - sh) / 2; }
+  }
+  const scale = Math.min(1, 720 / Math.max(sw, sh));
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(sw * scale); cv.height = Math.round(sh * scale);
+  const ctx = cv.getContext('2d');
+  if (mirror) { ctx.translate(cv.width, 0); ctx.scale(-1, 1); } // keep it the way round you saw it
+  ctx.drawImage(source, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
+  return cv.toDataURL('image/jpeg', 0.82);
+}
 async function shrinkPhoto(file) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Couldn\'t read that photo')); i.src = url; });
-    const scale = Math.min(1, 720 / Math.max(img.naturalWidth, img.naturalHeight));
-    const cv = document.createElement('canvas');
-    cv.width = Math.round(img.naturalWidth * scale); cv.height = Math.round(img.naturalHeight * scale);
-    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-    return cv.toDataURL('image/jpeg', 0.82);
+    return toJpeg(img, img.naturalWidth, img.naturalHeight, false);
   } finally { URL.revokeObjectURL(url); }
 }
 
 function snapScreen() {
   const clip = V.clip; const err = h('div', { class: 'err' });
-  const input = h('input', { type: 'file', accept: 'image/*', capture: 'user', style: 'display:none' });
-  const preview = h('div', { class: 'center' });
-  const openBtn = h('button', { class: 'btn primary mt', onclick: () => input.click() }, shot ? '📸  Retake' : '📸  Open camera');
+  const stage = h('div', { class: 'cam-stage' });
+  const video = h('video', { class: 'cam', autoplay: true, playsinline: true, muted: true });
+  video.muted = true; video.setAttribute('playsinline', '');
+  const picker = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+  const shutter = h('button', { class: 'shutter', 'aria-label': 'Take the photo' });
+  const openBtn = h('button', { class: 'btn primary mt' }, '📸  Open camera');
   const sendBtn = h('button', { class: 'btn primary mt hide' }, 'Send it');
-  const show = () => {
-    preview.replaceChildren(shot ? h('img', { class: 'shot', src: shot, alt: '' }) : h('div', { class: 'big-emoji' }, '🤳'));
-    sendBtn.classList.toggle('hide', !shot);
-    openBtn.textContent = shot ? '📸  Retake' : '📸  Open camera';
-    openBtn.classList.toggle('primary', !shot);
+  const retakeBtn = h('button', { class: 'btn mt hide' }, 'Retake');
+  const fallback = h('button', { class: 'linkish' }, 'Camera not working? Use a photo instead');
+
+  const show = (mode) => { // 'idle' | 'live' | 'shot'
+    stage.replaceChildren();
+    if (mode === 'live') stage.append(h('div', { class: 'cam-wrap' }, video, h('div', { class: 'cam-hint' }, clip.prompt)), shutter);
+    else if (mode === 'shot' && shot) stage.append(h('img', { class: 'shot', src: shot, alt: '' }));
+    else stage.append(h('div', { class: 'big-emoji' }, '🤳'));
+    openBtn.classList.toggle('hide', mode !== 'idle');
+    sendBtn.classList.toggle('hide', mode !== 'shot');
+    retakeBtn.classList.toggle('hide', mode !== 'shot');
   };
-  input.addEventListener('change', async () => {
-    const f = input.files && input.files[0]; input.value = '';
+  const startCamera = async () => {
+    err.textContent = '';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { err.textContent = 'This browser won\'t share its camera. Use a photo instead.'; return; }
+    openBtn.disabled = true; openBtn.textContent = 'Opening camera…';
+    try {
+      stopCamera();
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+      video.srcObject = camStream;
+      show('live');
+      await video.play().catch(() => {});
+      buzz(15);
+    } catch (e) {
+      stopCamera();
+      err.textContent = /NotAllowed|Permission|Security/i.test(e.name + e.message)
+        ? 'Your phone said no to the camera. Tap the "aA" or padlock by the web address, allow the camera, then try again. Or use a photo instead.'
+        : 'Couldn\'t start the camera. Close any other app using it and try again, or use a photo instead.';
+    }
+    openBtn.disabled = false; openBtn.textContent = '📸  Open camera';
+  };
+  shutter.addEventListener('click', () => {
+    if (!video.videoWidth) return;
+    shot = toJpeg(video, video.videoWidth, video.videoHeight, true, true);
+    stopCamera(); buzz([20, 30, 20]); show('shot');
+  });
+  openBtn.addEventListener('click', startCamera);
+  retakeBtn.addEventListener('click', () => { shot = null; startCamera(); });
+  fallback.addEventListener('click', () => picker.click());
+  picker.addEventListener('change', async () => {
+    const f = picker.files && picker.files[0]; picker.value = '';
     if (!f) return;
-    err.textContent = ''; openBtn.disabled = true;
-    try { shot = await shrinkPhoto(f); buzz(20); } catch (e) { err.textContent = e.message; }
-    openBtn.disabled = false; show();
+    stopCamera(); err.textContent = '';
+    try { shot = await shrinkPhoto(f); buzz(20); show('shot'); } catch (e) { err.textContent = e.message; }
   });
   sendBtn.addEventListener('click', async () => {
     if (!shot || sending) return;
@@ -451,10 +501,11 @@ function snapScreen() {
     catch (e) { err.textContent = e.message; sendBtn.disabled = false; sendBtn.textContent = 'Send it'; }
     sending = false;
   });
-  show();
+  show(shot ? 'shot' : 'idle');
   return h('div', {},
     h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, `Selfie · ${clip.n} of ${clip.of}`), h('span', { class: 'clock', id: 'clock' }, '')),
-    h('div', { class: 'card center' }, h('div', { class: 'subject' }, clip.prompt), preview, input, openBtn, sendBtn, err),
+    h('div', { class: 'card center' }, h('div', { class: 'subject' }, clip.prompt), stage, openBtn, sendBtn, retakeBtn, err, picker,
+      h('div', { style: 'margin-top:12px' }, fallback)),
     h('p', { class: 'center' }, 'Commit to the bit. Claude is watching.'));
 }
 
