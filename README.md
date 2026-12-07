@@ -43,6 +43,14 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 
 **Scoring:** right answers win their stake × (wrong ÷ right), capped at 3×, and wrong answers lose their stake. Everyone starts with 100 chips and the ante is 5. Nobody can go all in until a clip marked `"finale": true`.
 
+## The running order
+
+`show.json` lists the rounds in the order they're played. Each round gets a title card, and the dealer settings (**S**) have a **Play round** button for every one, so any round can be tested on its own.
+
+- **Quick Fire** (`quickfire.json`): the subject shows, everyone bets blind (max 20 chips), then the question drops with 15 seconds to tap an answer. It runs itself from question to question. `take` sets how many questions get played.
+- **Clip rounds** (`clips.json`): What Happens Next and Make It or Fail pull their clips by `round` name. `banner` is the line on screen when the clip freezes.
+- **Selfie** (`selfies.json`): the phone opens its camera, everyone sends a photo, Claude picks a winner and roasts the rest, and the bank pays the winner 25 chips. Each prompt has a `brief` telling Claude what to reward. The photos only live in the server's memory, get sent to Claude for judging, and are deleted as soon as the prompt's over. With no API key, the dealer taps the winning photo.
+
 ## Clips
 
 - `clips.json` lists the clips. Each one has a `file` name, timings (`in`, `pause`, `out`, where `"End"` means the end of the video), the caption, the hint title and the answer.

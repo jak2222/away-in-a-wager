@@ -27,6 +27,14 @@ const DEFAULTS = {
   revealCountdownSeconds: 4,  // "Bets are in" countdown before the reveal
   judgeReviewSeconds: 10,     // time to veto the AI judge before it pays out
   resultsSeconds: 9,          // results on screen before the chip count
+  roundCardSeconds: 9,        // "Round 2: What Happens Next" title card
+  quizBetSeconds: 20,         // Quick Fire: bet on the subject before you see the question
+  quizAnswerSeconds: 15,      // Quick Fire: answer time once the question drops
+  quizResultsSeconds: 8,      // Quick Fire: answer on screen, then straight to the next question
+  quizBetCap: 20,             // Quick Fire: most you can bet on one question
+  selfieSeconds: 75,          // Selfie: time to take and send the photo
+  selfiePrize: 25,            // Selfie: the bank pays the winner this much
+  selfieRevealSeconds: 4,     // Selfie: time each photo gets on the telly before the next
   aiModel: 'claude-haiku-5-5',
   aiMaxCalls: 100,            // hard cap per server run, so a bug can't burn API credit
 };
@@ -59,42 +67,107 @@ function cleanName(raw) {
 
 function newId() { return crypto.randomBytes(6).toString('hex'); }
 
-// ---------------------------------------------------------------- clips
+// ---------------------------------------------------------------- the running order
+// show.json lists the rounds in order. Each round is a segment: a run of clips, Quick Fire questions or selfie prompts.
+// Everything gets flattened into one list (`clips`, the name stuck) so the game just walks through it.
 let clips = [];
+let segments = [];
 let clipsError = null;
+const pad2 = (n) => String(n).padStart(2, '0');
+function readList(name) {
+  const raw = JSON.parse(fs.readFileSync(path.join(ROOT, name), 'utf8'));
+  if (!Array.isArray(raw)) throw new Error(`${name} must be a list`);
+  return raw;
+}
+function normClip(c, i) {
+  return {
+    kind: 'clip',
+    id: String(c.id || `CLIP-${i + 1}`),
+    round: String(c.round || 'What Happens Next'),
+    file: String(c.file || ''),
+    source: c.source || '',
+    in: parseTime(c.in) || 0,
+    pause: parseTime(c.pause),
+    out: parseTime(c.out),
+    hint: String(c.hint || ''),
+    caption: String(c.caption || ''),
+    type: c.type === 'open' ? 'open' : 'choice',
+    options: Array.isArray(c.options) ? c.options.map(String).slice(0, 6) : [],
+    answer: Number.isInteger(c.answer) ? c.answer : null,
+    answerText: String(c.answerText || ''),
+    judging: String(c.judging || ''),
+    finale: !!c.finale,
+  };
+}
+function normQuestion(q, i) {
+  const options = Array.isArray(q.options) ? q.options.map(String).slice(0, 4) : [];
+  return {
+    kind: 'quiz', type: 'choice',
+    id: String(q.id || `QF-${pad2(i + 1)}`),
+    category: String(q.category || 'General knowledge'),
+    caption: String(q.category || 'General knowledge'),
+    question: String(q.question || ''),
+    options, answer: Number.isInteger(q.answer) ? q.answer : 0,
+    fact: String(q.fact || ''),
+    finale: false,
+  };
+}
+function normSelfie(x, i) {
+  return {
+    kind: 'selfie', type: 'selfie',
+    id: String(x.id || `SELFIE-${i + 1}`),
+    prompt: String(x.prompt || 'Pull your best face'),
+    caption: String(x.prompt || 'Pull your best face'),
+    brief: String(x.brief || ''),
+    finale: false,
+  };
+}
 function loadClips() {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'clips.json'), 'utf8'));
-    if (!Array.isArray(raw)) throw new Error('clips.json must be a list');
-    clips = raw.map((c, i) => ({
-      id: String(c.id || `CLIP-${i + 1}`),
-      round: String(c.round || 'What Happens Next'),
-      file: String(c.file || ''),
-      source: c.source || '',
-      in: parseTime(c.in) || 0,
-      pause: parseTime(c.pause),
-      out: parseTime(c.out),
-      hint: String(c.hint || ''),
-      caption: String(c.caption || ''),
-      type: c.type === 'open' ? 'open' : 'choice',
-      options: Array.isArray(c.options) ? c.options.map(String).slice(0, 6) : [],
-      answer: Number.isInteger(c.answer) ? c.answer : null,
-      answerText: String(c.answerText || ''),
-      judging: String(c.judging || ''),
-      finale: !!c.finale,
-    }));
+    const allClips = readList('clips.json').map(normClip);
+    const show = readJSON(path.join(ROOT, 'show.json'), null);
+    const segs = show && Array.isArray(show.segments) && show.segments.length ? show.segments : [{ type: 'clips', title: 'What Happens Next' }];
+    const items = []; const segList = [];
+    for (const raw of segs) {
+      const type = ['clips', 'quickfire', 'selfie'].includes(raw.type) ? raw.type : 'clips';
+      let list = [];
+      if (type === 'clips') {
+        const exclude = new Set(raw.exclude || []);
+        if (Array.isArray(raw.ids)) list = raw.ids.map(id => allClips.find(c => c.id === id)).filter(Boolean);
+        else list = allClips.filter(c => !raw.round || c.round === raw.round);
+        list = list.filter(c => !exclude.has(c.id)).map(c => Object.assign({}, c));
+      } else if (type === 'quickfire') list = readList(raw.file || 'quickfire.json').map(normQuestion);
+      else list = readList(raw.file || 'selfies.json').map(normSelfie);
+      if (Number.isInteger(raw.take) && raw.take > 0) list = list.slice(0, raw.take);
+      if (!list.length) continue;
+      const segIndex = segList.length;
+      const title = String(raw.title || (type === 'quickfire' ? 'Quick Fire' : type === 'selfie' ? 'Selfie' : list[0].round));
+      segList.push({
+        index: segIndex, type, title,
+        banner: String(raw.banner || (type === 'clips' ? 'What happens next?' : '')),
+        rules: Array.isArray(raw.rules) ? raw.rules.map(String).slice(0, 4) : [],
+        from: items.length, count: list.length,
+      });
+      list.forEach((it, k) => {
+        it.seg = segIndex; it.n = k + 1; it.of = list.length; it.round = title;
+        items.push(it);
+      });
+    }
+    clips = items; segments = segList;
     clipsError = null;
   } catch (e) {
-    clipsError = `clips.json problem: ${e.message}`;
+    clipsError = `Running order problem: ${e.message}`;
     console.error(clipsError);
   }
 }
 function clipFileExists(clip) {
-  if (!clip || !clip.file) return false;
+  if (!clip || clip.kind !== 'clip' || !clip.file) return false;
   const p = path.resolve(CLIPS_DIR, clip.file);
   return p.startsWith(CLIPS_DIR + path.sep) && fs.existsSync(p);
 }
 function currentClip() { return clips[game.clipIndex] || null; }
+function currentSeg() { const c = currentClip(); return c ? segments[c.seg] || null : null; }
+function lastOfSegment() { const c = currentClip(); return !c || c.n >= c.of; }
 
 // ---------------------------------------------------------------- game state
 function freshGame(keepPlayers) {
@@ -116,6 +189,10 @@ function freshGame(keepPlayers) {
     lastResult: null,
     undo: null,       // chip snapshot from before the last payout
     roundsPlayed: 0,
+    betTotal: 0,      // length of the current countdown, for the timer rings
+    roundCardFor: null, // which round's title card has been shown
+    snapped: {},      // selfie round: who's sent a photo
+    selfie: null,     // selfie round: the judge's verdict
   };
 }
 
@@ -123,9 +200,10 @@ let game = null;
 game = (!FRESH && readJSON(STATE_FILE, null)) || freshGame(false);
 if (!game.players) game = freshGame(false);
 // If the server restarted mid-clip, park the game on that clip's intro so the host can replay it.
-if (['playing', 'betting', 'closed', 'revealing', 'judging'].includes(game.phase)) {
+if (['playing', 'betting', 'closed', 'revealing', 'judging', 'asking', 'snapping', 'selfie-judging', 'gallery', 'round'].includes(game.phase)) {
   game.phase = 'intro'; game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.betDeadline = null;
 }
+game.snapped = {}; game.selfie = null;
 game.autoAt = null; game.autoLabel = null;
 if (!game.judgeNotes) game.judgeNotes = {};
 loadClips();
@@ -147,6 +225,7 @@ function betLimits(chips, clip) {
   if (chips <= 0) return { min: 0, max: 0 };
   const min = Math.min(config.ante, chips);
   let max = clip && clip.finale ? chips : chips - 1; // no all-in until the finale
+  if (clip && clip.kind === 'quiz') max = Math.min(max, config.quizBetCap);
   if (max < min) max = min;
   return { min, max };
 }
@@ -184,9 +263,14 @@ function settle() {
     correctIndex: clip.type === 'choice' ? clip.answer : null,
     rows, beforeChips, highlights: highlights(rows, beforeChips, right, wrong),
   };
+  game.lastResult.kind = clip.kind;
   game.roundsPlayed += 1;
   game.phase = 'results';
-  scheduleAuto(config.resultsSeconds, 'Chip count', () => { if (game.phase === 'results') game.phase = 'leaderboard'; });
+  if (clip.kind === 'quiz' && !lastOfSegment()) {
+    scheduleAuto(config.quizResultsSeconds, 'Next question', () => { if (game.phase === 'results') nextItem(); });
+  } else {
+    scheduleAuto(clip.kind === 'quiz' ? config.quizResultsSeconds : config.resultsSeconds, 'Chip count', () => { if (game.phase === 'results') game.phase = 'leaderboard'; });
+  }
 }
 
 // pop-up cards for the chip count: who's leading, who called it, who's in trouble
@@ -237,11 +321,11 @@ const AI_MODEL = process.env.AI_MODEL || config.aiModel;
 let aiCalls = 0; let aiToken = 0;
 function aiAvailable() { return !!process.env.ANTHROPIC_API_KEY && aiCalls < config.aiMaxCalls; }
 
-async function askClaude(system, user) {
+async function askClaude(system, user, timeoutMs = 25000) {
   aiCalls += 1;
-  const body = JSON.stringify({ model: AI_MODEL, max_tokens: 600, system, messages: [{ role: 'user', content: user }] });
+  const body = JSON.stringify({ model: AI_MODEL, max_tokens: 900, system, messages: [{ role: 'user', content: user }] });
   const send = (headers) => fetch(`${AI_BASE}/v1/messages`, {
-    method: 'POST', body, signal: AbortSignal.timeout(25000),
+    method: 'POST', body, signal: AbortSignal.timeout(timeoutMs),
     headers: Object.assign({ 'content-type': 'application/json', 'anthropic-version': '2023-06-01' }, headers),
   });
   let r = await send({ 'x-api-key': process.env.ANTHROPIC_API_KEY });
@@ -302,15 +386,112 @@ function afterJudging() {
   scheduleAuto(config.judgeReviewSeconds, 'Pay out', () => { if (game.phase === 'judging') settle(); });
 }
 
+// ---------------------------------------------------------------- selfie round
+// Photos live in memory only, never on disk, and get binned when the prompt's done.
+let selfies = {}; // pid -> { buf, at }
+function binSelfies() { selfies = {}; game.snapped = {}; }
+function openSnaps() {
+  cancelAuto();
+  binSelfies();
+  game.selfie = null; game.lastResult = null;
+  game.betTotal = config.selfieSeconds;
+  game.betDeadline = Date.now() + config.selfieSeconds * 1000;
+  game.phase = 'snapping';
+  clearTimeout(betTimer);
+  betTimer = setTimeout(() => { if (game.phase === 'snapping') { closeSnaps(); broadcast(); } }, config.selfieSeconds * 1000 + 300);
+}
+function closeSnaps() {
+  clearTimeout(betTimer);
+  game.betDeadline = null;
+  const entries = playersInOrder().filter(p => selfies[p.id]).map(p => p.id);
+  game.selfie = { entries, order: entries.slice(), roasts: {}, winner: null, reason: '', status: 'thinking' };
+  game.phase = 'selfie-judging';
+  runSelfieJudge();
+}
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function toGallery() {
+  const sv = game.selfie;
+  if (sv.winner) sv.order = shuffle(sv.entries.filter(id => id !== sv.winner)).concat([sv.winner]); // winner revealed last
+  game.phase = 'gallery';
+  if (sv.winner) scheduleAuto(sv.order.length * config.selfieRevealSeconds + 9, 'Pay the winner', () => { if (game.phase === 'gallery') crown(game.selfie.winner); });
+}
+async function runSelfieJudge() {
+  const item = currentClip(); const sv = game.selfie;
+  if (!sv.entries.length) { sv.status = 'empty'; return toGallery(); }
+  if (sv.entries.length === 1) { sv.winner = sv.entries[0]; sv.reason = 'Uncontested. A walkover. Still counts.'; sv.status = 'done'; return toGallery(); }
+  if (!aiAvailable()) { sv.status = 'off'; return toGallery(); }
+  const token = ++aiToken;
+  broadcast();
+  const refs = sv.entries.map((pid, i) => ({ ref: `p${i + 1}`, pid }));
+  const system = 'You are the judge of the Selfie round in Away in a Wager, a Christmas party betting game. Everyone took a photo for the same prompt. '
+    + 'Pick exactly ONE winner using the judging brief. Your decision is final and you deliver it with total, ridiculous authority. '
+    + 'Write a roast for every photo: at most 14 words, cheeky, British English, no swearing. '
+    + 'Roast the performance only: the expression, the commitment, the pose, the props, the chaos in the background. '
+    + 'Never comment on anyone\'s looks, body, weight, age, skin, hair, gender, or anything else they cannot change. Never guess who anyone is. '
+    + 'A photo with no attempt at the prompt (blank, a ceiling, a thumb) cannot win, and its roast can say so. '
+    + 'The winner reason is one line, at most 18 words, as if announcing a prestigious award. '
+    + 'Reply with JSON only, exactly: {"winner":"p1","reason":"...","roasts":[{"ref":"p1","roast":"..."}]}';
+  const content = [{ type: 'text', text: `Prompt: ${item.prompt}` + (item.brief ? `\nJudging brief: ${item.brief}` : '') + `\n${refs.length} photos follow.` }];
+  for (const r of refs) {
+    content.push({ type: 'text', text: `Photo ${r.ref}:` });
+    content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: selfies[r.pid].buf.toString('base64') } });
+  }
+  content.push({ type: 'text', text: 'Judge them now. JSON only.' });
+  try {
+    const text = await askClaude(system, content, 45000);
+    if (token !== aiToken || game.phase !== 'selfie-judging') return;
+    const m = text.match(/\{[\s\S]*\}/);
+    if (!m) throw new Error('No JSON in the selfie verdict');
+    const j = JSON.parse(m[0]);
+    const clean = (t, n) => String(t || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
+    for (const r of (Array.isArray(j.roasts) ? j.roasts : [])) {
+      const hit = refs.find(x => x.ref === r.ref);
+      if (hit) sv.roasts[hit.pid] = clean(r.roast, 140);
+    }
+    const win = refs.find(x => x.ref === j.winner);
+    if (!win) throw new Error('The judge picked nobody');
+    sv.winner = win.pid; sv.reason = clean(j.reason, 160); sv.status = 'done';
+    toGallery();
+  } catch (e) {
+    console.error('Selfie judge failed:', e.message);
+    if (token !== aiToken || game.phase !== 'selfie-judging') return;
+    sv.status = 'failed';
+    toGallery();
+  }
+  broadcast();
+}
+function crown(pid) {
+  const item = currentClip(); const sv = game.selfie;
+  const p = game.players[pid];
+  if (!p) throw new Error('Pick a winner first');
+  sv.winner = pid;
+  const beforeChips = Object.fromEntries(Object.values(game.players).map(x => [x.id, x.chips]));
+  game.undo = { players: beforeChips };
+  const prize = config.selfiePrize;
+  p.chips += prize;
+  game.lastResult = {
+    kind: 'selfie', clipId: item.id, right: 1, wrong: Math.max(0, sv.entries.length - 1), raw: 0, multiplier: 0, capped: false,
+    correctText: `${p.name} wins “${item.prompt}”`, correctIndex: null, reason: sv.reason, winner: pid, prize,
+    rows: [{ pid, name: p.name, answer: null, amount: 0, auto: false, correct: true, before: beforeChips[pid], delta: prize, after: p.chips, note: sv.reason }],
+    beforeChips, highlights: [{ kind: 'win', text: `${p.name} wins “${item.prompt}” (+${prize})` }],
+  };
+  game.roundsPlayed += 1;
+  game.phase = 'results';
+  scheduleAuto(config.resultsSeconds, 'Chip count', () => { if (game.phase === 'results') game.phase = 'leaderboard'; });
+}
+
 // ---------------------------------------------------------------- phase changes
 let betTimer = null;
 function openBets() {
   cancelAuto();
+  const clip = currentClip();
+  const secs = clip && clip.kind === 'quiz' ? config.quizBetSeconds : config.betSeconds;
   game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.lastResult = null;
-  game.betDeadline = Date.now() + config.betSeconds * 1000;
+  game.betTotal = secs;
+  game.betDeadline = Date.now() + secs * 1000;
   game.phase = 'betting';
   clearTimeout(betTimer);
-  betTimer = setTimeout(() => { if (game.phase === 'betting') { closeBets(); broadcast(); } }, config.betSeconds * 1000 + 300);
+  betTimer = setTimeout(() => { if (game.phase === 'betting') { closeBets(); broadcast(); } }, secs * 1000 + 300);
 }
 function closeBets() {
   clearTimeout(betTimer);
@@ -319,15 +500,50 @@ function closeBets() {
     if (!game.bets[p.id]) game.bets[p.id] = { answer: null, amount: betLimits(p.chips, clip).min, auto: true };
   }
   game.betDeadline = null;
+  if (clip && clip.kind === 'quiz') return openAsking();
   game.phase = 'closed';
   scheduleAuto(config.revealCountdownSeconds, 'Reveal', () => { if (game.phase === 'closed') game.phase = 'revealing'; });
 }
+// Quick Fire: the question drops once the money's down
+function openAsking() {
+  game.betTotal = config.quizAnswerSeconds;
+  game.betDeadline = Date.now() + config.quizAnswerSeconds * 1000;
+  game.phase = 'asking';
+  clearTimeout(betTimer);
+  betTimer = setTimeout(() => { if (game.phase === 'asking') { closeAsking(); broadcast(); } }, config.quizAnswerSeconds * 1000 + 300);
+}
+function closeAsking() {
+  clearTimeout(betTimer);
+  game.betDeadline = null;
+  game.phase = 'closed';
+  scheduleAuto(3, 'The answer', () => { if (game.phase === 'closed') settle(); });
+}
+function allAnswered() {
+  const act = activePlayers();
+  return act.length > 0 && act.every(p => game.bets[p.id] && game.bets[p.id].answer !== null && game.bets[p.id].answer !== undefined);
+}
 function toIntro() {
+  const clip = currentClip();
+  if (clip && clip.n === 1 && game.roundCardFor !== clip.seg) { // new round: title card first
+    game.roundCardFor = clip.seg;
+    game.phase = 'round';
+    scheduleAuto(config.roundCardSeconds, 'Start the round', () => { if (game.phase === 'round') toIntro(); });
+    return;
+  }
   game.phase = 'intro';
-  scheduleAuto(config.introSeconds, 'Roll the clip', () => { if (game.phase === 'intro') { game.phase = 'playing'; game.lastResult = null; } });
+  if (clip && clip.kind === 'quiz') scheduleAuto(config.introSeconds - 2, 'Open bets', () => { if (game.phase === 'intro') openBets(); });
+  else if (clip && clip.kind === 'selfie') scheduleAuto(config.introSeconds + 2, 'Cameras out', () => { if (game.phase === 'intro') openSnaps(); });
+  else scheduleAuto(config.introSeconds, 'Roll the clip', () => { if (game.phase === 'intro') { game.phase = 'playing'; game.lastResult = null; } });
+}
+function nextItem() {
+  loadClips();
+  resetClipState();
+  if (game.clipIndex + 1 >= clips.length) { game.phase = 'finished'; return; }
+  game.clipIndex += 1; toIntro();
 }
 function resetClipState() {
   game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.lastResult = null; game.undo = null;
+  binSelfies(); game.selfie = null;
 }
 function allLockedIn() {
   const act = activePlayers();
@@ -335,12 +551,31 @@ function allLockedIn() {
 }
 
 const hostActions = {
-  start() { loadClips(); game.clipIndex = Math.min(game.clipIndex, Math.max(0, clips.length - 1)); resetClipState(); toIntro(); },
+  start() { loadClips(); game.clipIndex = Math.min(game.clipIndex, Math.max(0, clips.length - 1)); resetClipState(); game.roundCardFor = null; toIntro(); },
+  'start-round'() { if (game.phase !== 'round') throw new Error('Not on a round card'); toIntro(); },
   hold() { /* stops the countdown; cancelAuto runs before every host action */ },
-  play() { if (!['intro', 'playing'].includes(game.phase)) throw new Error('Not on a clip intro'); game.phase = 'playing'; game.lastResult = null; },
-  'open-bets'() { if (!['intro', 'playing'].includes(game.phase)) throw new Error('Bets can only open from the clip'); openBets(); },
+  play() {
+    if (!['intro', 'playing'].includes(game.phase) || currentClip().kind !== 'clip') throw new Error('Not on a clip intro');
+    game.phase = 'playing'; game.lastResult = null;
+  },
+  'open-bets'() {
+    if (!['intro', 'playing'].includes(game.phase)) throw new Error('Bets can only open from the intro');
+    if (currentClip().kind === 'selfie') return openSnaps();
+    openBets();
+  },
   'close-bets'() { if (game.phase !== 'betting') throw new Error('Bets are not open'); closeBets(); },
-  reveal() { if (game.phase !== 'closed') throw new Error('Close bets first'); game.phase = 'revealing'; },
+  'close-answers'() { if (game.phase !== 'asking') throw new Error('Not taking answers'); closeAsking(); },
+  'close-snaps'() { if (game.phase !== 'snapping') throw new Error('Cameras are not out'); closeSnaps(); },
+  crown(body) {
+    if (!['gallery', 'selfie-judging'].includes(game.phase)) throw new Error('Not on the photos');
+    aiToken++;
+    crown(body && body.pid ? body.pid : game.selfie && game.selfie.winner);
+  },
+  reveal() {
+    if (game.phase !== 'closed') throw new Error('Close bets first');
+    if (currentClip().kind === 'quiz') return settle();
+    game.phase = 'revealing';
+  },
   revealed() {
     if (game.phase !== 'revealing') throw new Error('Not revealing');
     const clip = currentClip();
@@ -359,22 +594,29 @@ const hostActions = {
     if (game.phase !== 'results' || !game.undo) throw new Error('Nothing to undo');
     for (const [pid, chips] of Object.entries(game.undo.players)) if (game.players[pid]) game.players[pid].chips = chips;
     game.undo = null; game.lastResult = null; game.roundsPlayed = Math.max(0, game.roundsPlayed - 1);
+    const kind = currentClip().kind;
+    if (kind === 'selfie') { game.phase = 'gallery'; return; }
     game.phase = currentClip().type === 'open' ? 'judging' : 'closed';
     if (game.phase === 'judging' && game.aiStatus === 'thinking') game.aiStatus = 'done';
   },
   leaderboard() { game.phase = 'leaderboard'; },
-  next() {
-    loadClips();
-    resetClipState();
-    if (game.clipIndex + 1 >= clips.length) { game.phase = 'finished'; return; }
-    game.clipIndex += 1; toIntro();
-  },
+  next() { clearTimeout(betTimer); nextItem(); },
   goto(body) {
     loadClips();
     const i = Number(body.index);
     if (!Number.isInteger(i) || i < 0 || i >= clips.length) throw new Error('No such clip');
     clearTimeout(betTimer);
-    game.clipIndex = i; resetClipState(); game.phase = 'intro';
+    game.clipIndex = i; resetClipState(); game.roundCardFor = null; game.betDeadline = null;
+    if (clips[i].n === 1) { game.roundCardFor = clips[i].seg; game.phase = 'round'; } else game.phase = 'intro';
+  },
+  // jump straight to a round, so each one can be played on its own
+  segment(body) {
+    loadClips();
+    const seg = segments[Number(body.index)];
+    if (!seg) throw new Error('No such round');
+    clearTimeout(betTimer);
+    game.clipIndex = seg.from; resetClipState(); game.betDeadline = null; game.roundCardFor = null;
+    toIntro();
   },
   finish() { clearTimeout(betTimer); game.phase = 'finished'; },
   lobby() { clearTimeout(betTimer); game.phase = 'lobby'; },
@@ -406,18 +648,37 @@ const hostActions = {
 };
 
 // ---------------------------------------------------------------- views (what each screen is allowed to see)
+const QUESTION_SHOWN = ['asking', 'closed', 'results', 'leaderboard', 'finished'];
 function publicClip(clip, withAnswer) {
   if (!clip) return null;
-  const c = {
-    id: clip.id, round: clip.round, hint: clip.hint, caption: clip.caption, type: clip.type,
-    options: clip.options, finale: clip.finale,
-  };
-  if (withAnswer) Object.assign(c, {
+  const seg = segments[clip.seg] || {};
+  const base = { kind: clip.kind, id: clip.id, round: clip.round, caption: clip.caption, type: clip.type, finale: clip.finale, n: clip.n, of: clip.of, seg: clip.seg, banner: seg.banner || '' };
+  if (clip.kind === 'quiz') {
+    Object.assign(base, { category: clip.category });
+    if (withAnswer || QUESTION_SHOWN.includes(game.phase)) Object.assign(base, { question: clip.question, options: clip.options });
+    if (withAnswer) Object.assign(base, { answer: clip.answer, fact: clip.fact });
+    return base;
+  }
+  if (clip.kind === 'selfie') return Object.assign(base, { prompt: clip.prompt });
+  Object.assign(base, { hint: clip.hint, options: clip.options });
+  if (withAnswer) Object.assign(base, {
     file: clip.file, url: clip.file ? `/clips/${encodeURIComponent(clip.file)}` : '', available: clipFileExists(clip),
     in: clip.in, pause: clip.pause, out: clip.out, answer: clip.answer, answerText: clip.answerText,
     judging: clip.judging, source: clip.source,
   });
-  return c;
+  return base;
+}
+function selfieView(forHost) {
+  const sv = game.selfie;
+  if (!sv) return null;
+  const name = (id) => (game.players[id] ? game.players[id].name : '?');
+  const v = { status: sv.status, count: sv.entries.length };
+  if (forHost) Object.assign(v, {
+    entries: sv.entries.map(id => ({ pid: id, name: name(id) })),
+    order: sv.order, roasts: sv.roasts, winner: sv.winner, reason: sv.reason,
+    revealSeconds: config.selfieRevealSeconds,
+  });
+  return v;
 }
 
 function hostView() {
@@ -429,12 +690,18 @@ function hostView() {
     config,
     clipIndex: game.clipIndex,
     clipCount: clips.length,
-    clips: clips.map(c => ({ id: c.id, file: c.file, type: c.type, available: clipFileExists(c), finale: c.finale })),
+    clips: clips.map(c => ({ id: c.id, kind: c.kind, seg: c.seg, file: c.file, type: c.type, available: clipFileExists(c), finale: c.finale })),
+    segments,
+    betTotal: game.betTotal,
+    selfie: selfieView(true),
+    selfiesIn: Object.keys(selfies).length,
     clipsError,
     clip: publicClip(clip, true),
     players: playersInOrder().map(p => ({
       id: p.id, name: p.name, chips: p.chips, online: onlineIds().has(p.id),
       locked: !!game.bets[p.id], bet: game.bets[p.id] || null, judged: game.judgements[p.id],
+      answered: !!game.bets[p.id] && game.bets[p.id].answer !== null && game.bets[p.id].answer !== undefined,
+      snapped: !!game.snapped[p.id],
     })),
     betDeadline: game.betDeadline,
     lastResult: game.lastResult,
@@ -461,12 +728,18 @@ function playerView(pid) {
     clip: publicClip(clip, false),
     clipNumber: game.clipIndex + 1,
     clipCount: clips.length,
+    segment: currentSeg() ? { title: currentSeg().title, rules: currentSeg().rules, index: currentSeg().index } : null,
     betDeadline: game.betDeadline,
+    betTotal: game.betTotal,
+    selfie: selfieView(false),
     autoAt: game.autoAt, autoLabel: game.autoLabel, aiStatus: game.aiStatus,
-    players: playersInOrder().map(p => ({ name: p.name, chips: p.chips, locked: !!game.bets[p.id], me: p.id === pid })),
+    players: playersInOrder().map(p => ({
+      name: p.name, chips: p.chips, locked: !!game.bets[p.id], me: p.id === pid, snapped: !!game.snapped[p.id],
+      answered: !!game.bets[p.id] && game.bets[p.id].answer !== null && game.bets[p.id].answer !== undefined,
+    })),
   };
   if (me) {
-    view.me = { name: me.name, chips: me.chips, bet: game.bets[pid] || null, limits: betLimits(me.chips, clip) };
+    view.me = { name: me.name, chips: me.chips, bet: game.bets[pid] || null, limits: betLimits(me.chips, clip), snapped: !!game.snapped[pid] };
     const sorted = playersInOrder().slice().sort((a, b) => b.chips - a.chips);
     view.me.rank = sorted.findIndex(p => p.id === pid) + 1;
     if (game.lastResult && ['results', 'leaderboard'].includes(game.phase)) {
@@ -475,6 +748,8 @@ function playerView(pid) {
         mine: row ? { correct: row.correct, delta: row.delta, amount: row.amount, auto: row.auto, note: row.note } : null,
         correctText: game.lastResult.correctText, multiplier: game.lastResult.multiplier,
         right: game.lastResult.right, wrong: game.lastResult.wrong,
+        kind: game.lastResult.kind, reason: game.lastResult.reason || '', prize: game.lastResult.prize || 0,
+        iWon: game.lastResult.winner === pid,
       };
     }
   }
@@ -579,10 +854,10 @@ function serveFile(req, res, baseDir, rel) {
   });
 }
 
-function readBody(req) {
+function readBody(req, limit = 16 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', c => { size += c.length; if (size > 16 * 1024) { reject(new Error('Too big')); req.destroy(); } else chunks.push(c); });
+    req.on('data', c => { size += c.length; if (size > limit) { reject(new Error('Too big')); req.destroy(); } else chunks.push(c); });
     req.on('end', () => {
       if (!chunks.length) return resolve({});
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { reject(new Error('Bad JSON')); }
@@ -594,7 +869,7 @@ function readBody(req) {
 async function handleApi(req, res, url) {
   const route = url.pathname.replace(/^\/api\//, '');
   let body;
-  try { body = req.method === 'POST' ? await readBody(req) : {}; } catch (e) { return sendJSON(res, 400, { error: e.message }); }
+  try { body = req.method === 'POST' ? await readBody(req, route === 'selfie' ? 3 * 1024 * 1024 : 16 * 1024) : {}; } catch (e) { return sendJSON(res, 400, { error: e.message === 'Too big' ? 'That photo is too big' : e.message }); }
 
   if (route === 'ping') { res.writeHead(204, { 'Cache-Control': 'no-store' }); return res.end(); }
 
@@ -639,7 +914,8 @@ async function handleApi(req, res, url) {
     const amount = Math.round(Number(body.amount));
     if (!Number.isFinite(amount) || amount < min || amount > max) return sendJSON(res, 400, { error: `Bet between ${min} and ${max}` });
     let answer;
-    if (clip.type === 'choice') {
+    if (clip.kind === 'quiz') answer = null; // you bet on the subject, the question comes after
+    else if (clip.type === 'choice') {
       answer = Number(body.answer);
       if (!Number.isInteger(answer) || answer < 0 || answer >= clip.options.length) return sendJSON(res, 400, { error: 'Pick an option' });
     } else {
@@ -648,6 +924,37 @@ async function handleApi(req, res, url) {
     }
     game.bets[p.id] = { answer, amount, auto: false };
     if (allLockedIn()) closeBets();
+    broadcast();
+    return sendJSON(res, 200, { ok: true });
+  }
+
+  if (route === 'answer' && req.method === 'POST') { // Quick Fire answers
+    const p = game.players[body.pid];
+    if (!p) return sendJSON(res, 404, { error: 'You are not in this game — rejoin' });
+    if (game.phase !== 'asking') return sendJSON(res, 409, { error: 'Too late!' });
+    const bet = game.bets[p.id];
+    if (!bet) return sendJSON(res, 409, { error: 'You didn\'t bet on this one' });
+    if (bet.answer !== null && bet.answer !== undefined) return sendJSON(res, 409, { error: 'Already answered' });
+    const clip = currentClip();
+    const answer = Number(body.answer);
+    if (!Number.isInteger(answer) || answer < 0 || answer >= clip.options.length) return sendJSON(res, 400, { error: 'Pick an option' });
+    bet.answer = answer;
+    if (allAnswered()) closeAsking();
+    broadcast();
+    return sendJSON(res, 200, { ok: true });
+  }
+
+  if (route === 'selfie' && req.method === 'POST') {
+    const p = game.players[body.pid];
+    if (!p) return sendJSON(res, 404, { error: 'You are not in this game — rejoin' });
+    if (game.phase !== 'snapping') return sendJSON(res, 409, { error: 'Cameras are away' });
+    const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(body.image || ''));
+    if (!m) return sendJSON(res, 400, { error: 'That photo didn\'t come through' });
+    const buf = Buffer.from(m[1], 'base64');
+    if (buf.length < 1000 || buf.length > 2 * 1024 * 1024 || buf[0] !== 0xff || buf[1] !== 0xd8) return sendJSON(res, 400, { error: 'That photo didn\'t come through' });
+    selfies[p.id] = { buf, at: Date.now() };
+    game.snapped[p.id] = true;
+    if (activePlayers().every(x => game.snapped[x.id]) && activePlayers().length) closeSnaps();
     broadcast();
     return sendJSON(res, 200, { ok: true });
   }
@@ -695,6 +1002,13 @@ const server = http.createServer((req, res) => {
   }
   if (p.startsWith('/api/')) return handleApi(req, res, url);
   if (p.startsWith('/clips/')) return serveFile(req, res, CLIPS_DIR, p.slice('/clips/'.length));
+  if (p.startsWith('/selfie/')) {
+    if (!isHost(req, url)) return sendJSON(res, 403, { error: 'Host screen only' });
+    const shot = selfies[p.slice('/selfie/'.length).replace(/\.jpg$/, '')];
+    if (!shot) return sendJSON(res, 404, { error: 'Gone' });
+    res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'Content-Length': shot.buf.length });
+    return res.end(shot.buf);
+  }
   if (p.startsWith('/static/')) return serveFile(req, res, PUBLIC_DIR, p.slice('/static/'.length));
   if (p === '/play' || p === '/play/') return serveFile(req, res, PUBLIC_DIR, 'play.html');
   if (p === '/healthz') return sendJSON(res, 200, { ok: true, aiJudge: aiAvailable() }); // says whether a key is set, never the key

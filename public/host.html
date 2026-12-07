@@ -192,6 +192,76 @@
   .judge-row.pending { opacity: .6; }
   .note { font-size: .78em; color: var(--gold-2); font-style: italic; margin-top: .3vh; }
 
+
+  /* ---------- round title cards ---------- */
+  .roundcard { text-align: center; position: relative; padding: 2vh 0; }
+  .rc-chip { display: grid; place-items: center; margin-bottom: 2vh; }
+  .rc-chip .chip { width: clamp(70px, 7vw, 140px); height: clamp(70px, 7vw, 140px); animation: chipSpin 1.6s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes chipSpin { from { transform: rotateY(900deg) scale(.2); opacity: 0; } }
+  .rc-num { font-family: var(--display); font-style: italic; font-weight: 600; font-size: clamp(26px, 3vw, 58px); color: var(--muted); letter-spacing: .04em; animation: riseIn .7s .2s cubic-bezier(.2,.8,.2,1) both; }
+  .rc-title { font-family: var(--display); font-weight: 800; font-size: clamp(56px, 9vw, 190px); line-height: .95; color: var(--gold); text-shadow: 0 6px 0 rgba(0,0,0,.35), 0 0 60px rgba(233,196,106,.25); animation: slamIn .8s .45s cubic-bezier(.2,1.4,.3,1) both; }
+  .rc-rules { list-style: none; padding: 0; margin: 4vh auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2vh 1vw; max-width: 70vw; }
+  .rc-rules li { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 1.1vh 1.6vw; font-size: clamp(15px, 1.35vw, 26px); animation: riseIn .5s cubic-bezier(.2,.8,.2,1) both; }
+  .rc-auto { margin-top: 4vh; }
+  @keyframes riseIn { from { transform: translateY(26px); opacity: 0; } }
+  @keyframes slamIn { 0% { transform: scale(2.6); opacity: 0; filter: blur(8px); } 70% { transform: scale(.96); opacity: 1; filter: none; } 100% { transform: scale(1); } }
+  .slam { animation: slamIn .7s cubic-bezier(.2,1.4,.3,1) both; }
+
+  /* ---------- Quick Fire ---------- */
+  .qf { position: relative; text-align: center; }
+  .qf .timer { top: 0; right: 0; }
+  .qf-cat-label { font-size: clamp(16px, 1.5vw, 28px); color: var(--muted); margin-top: 2vh; letter-spacing: .1em; text-transform: uppercase; }
+  .qf-cat { font-family: var(--display); font-weight: 800; font-size: clamp(48px, 7vw, 140px); color: var(--gold-2); line-height: 1; margin: 1vh 0; text-shadow: 0 6px 30px rgba(0,0,0,.5); }
+  .qf-mystery { font-family: var(--display); font-weight: 800; font-size: clamp(80px, 11vw, 220px); color: rgba(233,196,106,.25); line-height: 1; animation: wobble 2.4s ease-in-out infinite; }
+  @keyframes wobble { 0%,100% { transform: rotate(-6deg) scale(1); } 50% { transform: rotate(6deg) scale(1.08); } }
+  .qf-count { margin-top: 2.2vh; font-size: clamp(15px, 1.3vw, 24px); color: var(--muted); }
+  .qf-count.gold { color: var(--gold-2); font-family: var(--display); font-weight: 800; font-size: clamp(22px, 2.2vw, 42px); }
+  .qf-q { font-family: var(--display); font-weight: 800; font-size: clamp(30px, 3.6vw, 72px); line-height: 1.12; margin: 1.6vh auto 3vh; max-width: 62vw; animation: riseIn .5s cubic-bezier(.2,.8,.2,1) both; }
+  .qf-q.small { font-size: clamp(22px, 2.4vw, 46px); margin-bottom: 2vh; }
+  .quiz-opts { max-width: 66vw; margin: 0 auto; text-align: left; }
+  .quiz-opts .opt { font-size: clamp(18px, 1.9vw, 36px); padding: 2vh 1.4vw; animation: riseIn .45s cubic-bezier(.2,.8,.2,1) both; }
+  .quiz-opts .opt.right { animation: rightPulse 1s ease 2; }
+  @keyframes rightPulse { 50% { box-shadow: 0 0 0 6px rgba(61,220,132,.35); } }
+  .quiz-opts .who { font-size: .62em; color: var(--muted); font-weight: 500; }
+  .quiz-opts .opt.right .who { color: var(--cream); }
+  .qf-fact { margin: 2vh auto 0; max-width: 56vw; font-style: italic; color: var(--gold-2); font-size: clamp(15px, 1.3vw, 24px); }
+  .qf-deltas { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vw; margin-top: 1vh; }
+  .qd { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1vh 1.2vw; display: flex; gap: .8vw; align-items: baseline; font-size: clamp(15px, 1.3vw, 24px); animation: pop .4s ease both; }
+  .qd span { color: var(--cream); } .qd b { font-family: var(--display); }
+
+  /* ---------- Selfie ---------- */
+  .sf { position: relative; text-align: center; }
+  .sf .timer { top: 0; right: 0; }
+  .sf-prompt { font-family: var(--display); font-weight: 800; font-size: clamp(40px, 5.6vw, 116px); line-height: 1.02; color: var(--gold-2); margin: 1.4vh auto; max-width: 70vw; text-shadow: 0 6px 30px rgba(0,0,0,.5); }
+  .sf-tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.4vw; margin-top: 4vh; }
+  .sf-tile { width: clamp(110px, 10vw, 190px); aspect-ratio: 4 / 5; border-radius: 10px; background: rgba(246,239,224,.06); border: 2px dashed var(--line); display: grid; place-items: center; align-content: center; gap: 1vh; transition: all .3s; }
+  .sf-tile .ico { font-size: clamp(30px, 3vw, 60px); opacity: .5; }
+  .sf-tile .nm { font-weight: 700; font-size: clamp(14px, 1.2vw, 22px); }
+  .sf-tile.in { background: var(--cream); color: #10241b; border: 0; transform: rotate(-2deg); box-shadow: 0 10px 30px rgba(0,0,0,.4); animation: pop .4s ease; }
+  .sf-tile.in .ico { opacity: 1; }
+  .sf-judging { display: flex; align-items: center; justify-content: center; gap: 1vw; font-family: var(--display); font-weight: 800; font-size: clamp(26px, 3vw, 56px); color: var(--gold-2); margin: 2vh 0 3vh; }
+  .wall { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 3vw; margin-top: 2.4vh; }
+  .polaroid { --r: 0deg; width: clamp(150px, 15vw, 300px); background: #fbf8f1; color: #1b1307; padding: .7vw .7vw 0; border-radius: 4px; box-shadow: 0 14px 40px rgba(0,0,0,.5); transform: rotate(var(--r)) translateY(30px) scale(.85); opacity: 0; transition: transform .7s cubic-bezier(.2,1.3,.3,1), opacity .4s, box-shadow .4s; position: relative; }
+  .polaroid.back { opacity: 1; transform: rotate(var(--r)); animation: shuffleCard 1.4s ease-in-out infinite alternate; }
+  .polaroid.back .ph { background: repeating-linear-gradient(45deg, #0f4a37 0 12px, #0b3b2c 12px 24px); }
+  @keyframes shuffleCard { to { transform: rotate(calc(var(--r) * -1)) translateY(-8px); } }
+  .polaroid.shown { opacity: 1; transform: rotate(var(--r)); }
+  .polaroid .ph { display: block; width: 100%; aspect-ratio: 4 / 5; object-fit: cover; background: #222; }
+  .polaroid .cap { font-family: var(--display); font-style: italic; font-weight: 600; font-size: clamp(16px, 1.4vw, 28px); padding: .8vh 0 1vh; }
+  .polaroid .roast { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); width: 100%; margin-top: 1vh; color: var(--cream); font-size: clamp(13px, 1.05vw, 20px); font-style: italic; line-height: 1.3; }
+  .polaroid.pick { cursor: pointer; } .polaroid.pick:hover { box-shadow: 0 0 0 4px var(--gold), 0 14px 40px rgba(0,0,0,.5); }
+  .wall.has-winner .polaroid:not(.winner) { opacity: .35; transform: rotate(var(--r)) scale(.9); }
+  .polaroid.winner { box-shadow: 0 0 0 6px var(--gold), 0 0 80px rgba(233,196,106,.6); transform: rotate(0deg) scale(1.22); z-index: 2; }
+  .polaroid.winner::before { content: '👑'; position: absolute; top: -2.6vw; left: 50%; transform: translateX(-50%) rotate(-8deg); font-size: clamp(36px, 3.6vw, 72px); animation: slamIn .6s cubic-bezier(.2,1.4,.3,1) both; }
+  .polaroid.solo { margin: 4vh auto 2vh; width: clamp(150px, 13vw, 260px); }
+  .polaroid.solo.winner { transform: rotate(var(--r)); }
+  .verdict { margin-top: 9vh; min-height: 8vh; }
+  .crown-line { font-family: var(--display); font-weight: 800; font-size: clamp(34px, 4vw, 80px); color: var(--gold-2); animation: slamIn .7s cubic-bezier(.2,1.4,.3,1) both; }
+  .reason { font-size: clamp(18px, 1.7vw, 32px); font-style: italic; color: var(--cream); margin-top: 1vh; animation: riseIn .6s .4s both; }
+  .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+  .confetti i { position: absolute; top: -3vh; width: .9vw; height: 1.6vh; border-radius: 2px; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translate(var(--x), 110vh) rotate(var(--spin)); } }
+
   /* controls */
   footer { display: flex; align-items: center; gap: 1vw; padding: 1.4vh 2.4vw; border-top: 1px solid var(--line); background: rgba(0,0,0,.3); }
   footer .spacer { flex: 1; }

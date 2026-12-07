@@ -1,0 +1,14 @@
+[
+  { "category": "Christmas Number Ones", "question": "Who had the UK Christmas number one in 1984 with \"Do They Know It's Christmas?\"", "options": ["Band Aid", "Wham!", "Live Aid", "Queen"], "answer": 0, "fact": "Wham!'s \"Last Christmas\" was stuck at number two behind it." },
+  { "category": "Christmas Films", "question": "In Home Alone, where are the McCallisters flying to when they leave Kevin behind?", "options": ["London", "Paris", "Rome", "Miami"], "answer": 1 },
+  { "category": "Animals", "question": "What colour do Arctic reindeer's eyes turn in winter?", "options": ["Red", "Gold", "Blue", "Green"], "answer": 2, "fact": "They change from gold in summer to blue in winter to cope with the dark." },
+  { "category": "Football", "question": "Which club is nicknamed \"The Toffees\"?", "options": ["Sunderland", "Watford", "Wolves", "Everton"], "answer": 3 },
+  { "category": "Christmas Telly", "question": "In the original 1982 film of The Snowman, who sang \"Walking in the Air\"?", "options": ["Aled Jones", "Peter Auty", "Charlotte Church", "Bing Crosby"], "answer": 1, "fact": "Aled Jones had the hit single in 1985, but it's Peter Auty in the film." },
+  { "category": "Christmas Carols", "question": "In The Twelve Days of Christmas, what are there eight of?", "options": ["Maids a-milking", "Lords a-leaping", "Swans a-swimming", "Drummers drumming"], "answer": 0 },
+  { "category": "Royals", "question": "Which monarch gave the first royal Christmas broadcast, on the radio in 1932?", "options": ["Queen Victoria", "George VI", "George V", "Edward VIII"], "answer": 2 },
+  { "category": "Christmas Food", "question": "Turkeys were first domesticated in which modern-day country?", "options": ["Turkey", "Mexico", "Spain", "India"], "answer": 1 },
+  { "category": "Christmas Music", "question": "What year did Mariah Carey first release \"All I Want for Christmas Is You\"?", "options": ["1989", "1994", "1999", "2004"], "answer": 1 },
+  { "category": "Science", "question": "How many sides does a snowflake have?", "options": ["Four", "Five", "Six", "Eight"], "answer": 2 },
+  { "category": "Geography", "question": "Which country sends London the Christmas tree for Trafalgar Square every year?", "options": ["Sweden", "Denmark", "Finland", "Norway"], "answer": 3 },
+  { "category": "Christmas Films", "question": "In Elf, which New York department store does Buddy end up working in?", "options": ["Macy's", "Gimbels", "Bloomingdale's", "Saks"], "answer": 1 }
+]

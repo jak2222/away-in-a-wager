@@ -1,0 +1,46 @@
+{
+  "segments": [
+    {
+      "type": "quickfire",
+      "title": "Quick Fire",
+      "take": 8,
+      "rules": [
+        "You see the subject, you bet, then the question drops",
+        "Max 20 chips a question",
+        "15 seconds to answer, tap and you're locked"
+      ]
+    },
+    {
+      "type": "clips",
+      "title": "What Happens Next",
+      "round": "What Happens Next",
+      "exclude": ["TEST-00"],
+      "banner": "What happens next?",
+      "rules": [
+        "The clip freezes right before it all goes off",
+        "Bet on what happens next",
+        "The fewer of you who call it, the more it pays"
+      ]
+    },
+    {
+      "type": "clips",
+      "title": "Make It or Fail",
+      "round": "Make It or Fail",
+      "banner": "Make it or fail?",
+      "rules": [
+        "Do they make it, or do they stack it?",
+        "Two options, so back yourself"
+      ]
+    },
+    {
+      "type": "selfie",
+      "title": "Selfie",
+      "rules": [
+        "Your phone opens the camera",
+        "Do the prompt. Commit to it.",
+        "Claude picks a winner and its word is final",
+        "Winner gets 25 chips from the bank"
+      ]
+    }
+  ]
+}

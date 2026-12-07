@@ -17,6 +17,7 @@ let es = null;
 let screenKey = '';
 let draft = { clipKey: '', answer: null, text: '', amount: null };
 let sending = false;
+let shot = null;            // selfie round: the photo you've just taken (data URL), until it's sent
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -64,7 +65,8 @@ function render() {
   if (me) $('#stackNum').textContent = fmt(me.chips);
 
   const clipKey = `${V.clipNumber}|${V.clip ? V.clip.id : ''}`;
-  if (draft.clipKey !== clipKey) draft = { clipKey, answer: null, text: '', amount: null };
+  if (draft.clipKey !== clipKey) { draft = { clipKey, answer: null, text: '', amount: null }; shot = null; }
+  const answered = me && me.bet && me.bet.answer !== null && me.bet.answer !== undefined;
 
   let key;
   if (pid && !me) key = 'lost';      // server doesn't know us (restarted?) — wait for the dealer to restore
@@ -73,6 +75,8 @@ function render() {
   else if (V.phase === 'results' && V.result) key = 'result';
   else if (me.chips <= 0 && V.phase !== 'leaderboard') key = 'bust';
   else if (V.phase === 'betting') key = me.bet ? 'locked' : 'bet';
+  else if (V.phase === 'asking') key = !me.bet ? 'wait:asking' : answered ? 'answered' : 'answer';
+  else if (V.phase === 'snapping') key = me.snapped ? 'snapped' : 'snap';
   else key = 'wait:' + V.phase;
   const fullKey = `${key}|${clipKey}`;
 
@@ -101,18 +105,53 @@ function build(key) {
     return h('div', {},
       h('div', { class: 'card center' },
         h('span', { class: 'locked-badge' }, 'Locked in'),
-        h('h2', {}, clip.type === 'choice' ? `${LETTERS[b.answer]} · ${clip.options[b.answer]}` : `“${b.answer}”`),
+        h('h2', {}, clip.kind === 'quiz' ? `Riding on ${clip.category}` : clip.type === 'choice' ? `${LETTERS[b.answer]} · ${clip.options[b.answer]}` : `“${b.answer}”`),
         h('div', { class: 'amount' }, fmt(b.amount)),
         h('div', { class: 'amount-sub' }, 'chips riding on it'),
         h('p', { class: 'mt', id: 'waitingOn' }, '')),
-      h('p', { class: 'center' }, 'Eyes on the telly.'));
+      h('p', { class: 'center' }, clip.kind === 'quiz' ? 'The question drops when everyone\'s in. Fingers on buzzers.' : 'Eyes on the telly.'));
+  }
+
+  if (key === 'answer') return answerScreen();
+  if (key === 'answered') {
+    const b = me.bet;
+    return h('div', {},
+      h('div', { class: 'card center' },
+        h('span', { class: 'locked-badge' }, 'Answer locked'),
+        h('h2', {}, `${LETTERS[b.answer]} · ${clip.options[b.answer] || ''}`),
+        h('div', { class: 'amount-sub' }, `${fmt(b.amount)} chips riding on it`),
+        h('p', { class: 'mt', id: 'waitingOn' }, '')),
+      h('p', { class: 'center' }, 'No changing your mind now.'));
+  }
+  if (key === 'snap') return snapScreen();
+  if (key === 'snapped') {
+    return h('div', {},
+      h('div', { class: 'card center' },
+        h('span', { class: 'locked-badge' }, 'Photo in'),
+        shot ? h('img', { class: 'shot', src: shot, alt: '' }) : h('div', { class: 'big-emoji' }, '📸'),
+        h('p', { class: 'mt' }, 'Claude judges them all at once. Its word is final.'),
+        h('p', { id: 'waitingOn' }, '')));
+  }
+
+  if (key === 'result' && V.result.kind === 'selfie') {
+    const R = V.result;
+    if (R.iWon) buzz([40, 50, 40, 50, 160]);
+    return h('div', {},
+      h('div', { class: 'card center' },
+        h('div', { class: 'big-emoji' }, R.iWon ? '👑' : '📸'),
+        h('h2', {}, R.iWon ? 'You won the photo!' : R.correctText),
+        R.iWon ? h('div', { class: 'delta up' }, `+${fmt(R.prize)}`) : null,
+        R.reason ? h('p', { style: 'font-style:italic; color:var(--gold-2)' }, `Judge: “${R.reason}”`) : null,
+        R.iWon ? null : h('p', {}, 'No chips lost. Just your dignity.')),
+      h('div', { class: 'card' }, h('div', { class: 'row' }, h('span', {}, 'Your stack'), h('b', { style: 'font-size:22px; color:var(--gold-2)' }, fmt(me.chips))),
+        h('p', {}, `You're ${ordinal(me.rank)} of ${V.players.length}.`)));
   }
 
   if (key === 'result') {
     const R = V.result; const mine = R.mine;
     let headline, cls, emoji;
     if (!mine) { headline = 'Sat that one out'; cls = ''; emoji = '🍿'; }
-    else if (mine.correct && mine.delta > 0) { headline = 'Called it!'; cls = 'up'; emoji = '🎉'; buzz([40, 50, 90]); }
+    else if (mine.correct && mine.delta > 0) { headline = clip && clip.kind === 'quiz' ? 'Nailed it!' : 'Called it!'; cls = 'up'; emoji = '🎉'; buzz([40, 50, 90]); }
     else if (mine.correct) { headline = 'Right, but so was everyone'; cls = ''; emoji = '😐'; }
     else { headline = mine.auto ? 'No bet, ante gone' : 'Not this time'; cls = 'down'; emoji = '💸'; buzz(120); }
     return h('div', {},
@@ -143,11 +182,23 @@ function build(key) {
   }
 
   // waiting screens
+  if (V.phase === 'round' && V.segment) {
+    return h('div', {},
+      h('div', { class: 'card center' },
+        h('div', { class: 'eyebrow' }, `Round ${V.segment.index + 1}`),
+        h('h1', {}, V.segment.title),
+        V.segment.rules && V.segment.rules.length ? h('ul', { class: 'rules' }, V.segment.rules.map(r => h('li', {}, r))) : null),
+      standings());
+  }
+  const kind = clip ? clip.kind : 'clip';
   const msg = {
     lobby: ['You\'re in', 'Waiting for the dealer to start. Have a drink.'],
-    intro: ['Next up', clip ? clip.caption : ''],
+    intro: kind === 'quiz' ? ['The subject is…', clip.category] : kind === 'selfie' ? ['Selfie time', `“${clip.prompt}”. Your camera opens in a sec.`] : ['Next up', clip ? clip.caption : ''],
+    asking: ['You sat this one out', 'Next question\'s yours.'],
+    'selfie-judging': ['Claude\'s judging the faces', 'Try to look like a winner.'],
+    gallery: ['Eyes on the telly', 'The photos are going up…'],
     playing: ['Watch closely…', 'Betting opens the moment it freezes.'],
-    closed: ['Bets are closed', V.autoAt ? 'Reveal in a few seconds…' : 'Here we go…'],
+    closed: kind === 'quiz' ? ['Answers are in', 'The answer is…'] : ['Bets are closed', V.autoAt ? 'Reveal in a few seconds…' : 'Here we go…'],
     revealing: ['Here it comes…', 'Eyes on the telly.'],
     judging: V.aiStatus === 'thinking' ? ['Claude\'s reading the guesses', 'Try to look innocent.'] : ['Judging the guesses', 'Try to look innocent.'],
     leaderboard: ['Chip count', 'Check the telly.'],
@@ -155,10 +206,10 @@ function build(key) {
   const showBet = (V.phase === 'closed' || V.phase === 'revealing' || V.phase === 'judging') && me.bet;
   return h('div', {},
     h('div', { class: 'card center' },
-      h('div', { class: 'eyebrow' }, V.phase === 'lobby' ? `Seat taken, ${me.name}` : clip ? `${clip.round} · clip ${V.clipNumber}` : ''),
+      h('div', { class: 'eyebrow' }, V.phase === 'lobby' ? `Seat taken, ${me.name}` : clip ? `${clip.round} · ${clip.n} of ${clip.of}` : ''),
       h('h2', {}, msg[0]), h('p', {}, msg[1]),
       showBet ? h('p', {}, 'Your bet: ', h('b', { style: 'color:var(--cream)' },
-        me.bet.answer === null || me.bet.answer === undefined ? `ante ${me.bet.amount}, no answer` : `${clip.type === 'choice' ? LETTERS[me.bet.answer] : '“' + me.bet.answer + '”'} for ${fmt(me.bet.amount)}`)) : null),
+        me.bet.answer === null || me.bet.answer === undefined ? `${me.bet.auto ? 'ante ' : ''}${me.bet.amount}, no answer` : `${clip.type === 'choice' ? LETTERS[me.bet.answer] : '“' + me.bet.answer + '”'} for ${fmt(me.bet.amount)}`)) : null),
     standings());
 }
 
@@ -222,16 +273,20 @@ function betScreen() {
     winEl.textContent = best > 0 ? `Win up to +${fmt(Math.round(draft.amount * best))}` : 'Solo: stake back';
     for (const r of oddsRows) r.val.textContent = r.mult > 0 ? `+${fmt(Math.round(draft.amount * r.mult))}` : 'stake back';
     loseEl.textContent = `Lose ${fmt(draft.amount)}`;
-    const ready = clip.type === 'choice' ? draft.answer !== null : draft.text.trim().length > 0;
+    const quiz = clip.kind === 'quiz';
+    const ready = quiz ? true : clip.type === 'choice' ? draft.answer !== null : draft.text.trim().length > 0;
     lockBtn.disabled = !ready || sending;
-    const what = clip.type === 'choice' ? (draft.answer !== null ? ` on ${LETTERS[draft.answer]}` : '') : '';
+    const what = quiz ? ` on ${clip.category}` : clip.type === 'choice' ? (draft.answer !== null ? ` on ${LETTERS[draft.answer]}` : '') : '';
     lockBtn.textContent = ready ? `Lock in ${fmt(draft.amount)}${what}` : (clip.type === 'choice' ? 'Pick an answer' : 'Type a guess');
   };
   const setAmount = (n) => { draft.amount = Math.min(lim.max, Math.max(lim.min, Math.round(n))); update(); };
   slider.addEventListener('input', () => setAmount(Number(slider.value)));
 
   let answerUi;
-  if (clip.type === 'choice') {
+  if (clip.kind === 'quiz') {
+    answerUi = h('div', { class: 'center' }, h('div', { class: 'eyebrow' }, 'The subject is'), h('div', { class: 'subject' }, clip.category),
+      h('p', {}, 'How confident are you? You\'ll see the question once everyone\'s bet.'));
+  } else if (clip.type === 'choice') {
     const btns = clip.options.map((o, i) => h('button', { class: `opt${draft.answer === i ? ' sel' : ''}`, onclick: () => {
       draft.answer = i; btns.forEach((b, j) => b.classList.toggle('sel', j === i)); buzz(10); update();
     } }, h('span', { class: 'L' }, LETTERS[i]), h('span', {}, o)));
@@ -254,7 +309,7 @@ function betScreen() {
   lockBtn.addEventListener('click', async () => {
     sending = true; update(); err.textContent = '';
     try {
-      await api('bet', { pid, answer: clip.type === 'choice' ? draft.answer : draft.text, amount: draft.amount });
+      await api('bet', { pid, answer: clip.kind === 'quiz' ? null : clip.type === 'choice' ? draft.answer : draft.text, amount: draft.amount });
       buzz([20, 40, 20]);
     } catch (e) { err.textContent = e.message; }
     sending = false; update();
@@ -262,13 +317,73 @@ function betScreen() {
 
   update();
   return h('div', {},
-    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, 'What happens next?'), h('span', { class: 'clock', id: 'clock' }, '')),
-    h('div', { class: 'card' }, h('p', { style: 'margin-top:0; color:var(--cream)' }, clip.caption), answerUi),
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, clip.kind === 'quiz' ? `Quick Fire · ${clip.n} of ${clip.of}` : (clip.banner || 'What happens next?')), h('span', { class: 'clock', id: 'clock' }, '')),
+    h('div', { class: 'card' }, clip.kind === 'quiz' ? null : h('p', { style: 'margin-top:0; color:var(--cream)' }, clip.caption), answerUi),
     h('div', { class: 'card' },
       h('div', { class: 'eyebrow center' }, 'Your bet'),
-      amountEl, h('div', { class: 'amount-sub' }, clip.finale ? 'Finale: all in is allowed' : `Ante ${V.config.ante} · you can't go all in till the finale`),
+      amountEl, h('div', { class: 'amount-sub' }, clip.kind === 'quiz' ? `Max ${fmt(lim.max)} on this one` : clip.finale ? 'Finale: all in is allowed' : `Ante ${V.config.ante} · you can't go all in till the finale`),
       slider, quick, h('div', { class: 'odds' }, winEl, loseEl), oddsEl),
     lockBtn, err);
+}
+
+function answerScreen() {
+  const clip = V.clip; const err = h('div', { class: 'err' });
+  const btns = (clip.options || []).map((o, i) => h('button', { class: 'opt big-opt', onclick: async () => {
+    if (sending) return;
+    sending = true; btns.forEach((b, j) => { b.disabled = true; b.classList.toggle('sel', j === i); }); buzz(25);
+    try { await api('answer', { pid, answer: i }); } catch (e) { err.textContent = e.message; btns.forEach(b => { b.disabled = false; }); }
+    sending = false;
+  } }, h('span', { class: 'L' }, LETTERS[i]), h('span', {}, o)));
+  return h('div', {},
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, `${clip.category} · ${fmt(V.me.bet.amount)} riding`), h('span', { class: 'clock', id: 'clock' }, '')),
+    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, clip.question || ''), h('p', {}, 'Tap an answer. No take-backs.')),
+    h('div', { class: 'opts' }, btns), err);
+}
+
+// shrink the photo on the phone so it sends fast: 720px on the long side, JPEG
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Couldn\'t read that photo')); i.src = url; });
+    const scale = Math.min(1, 720 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(img.naturalWidth * scale); cv.height = Math.round(img.naturalHeight * scale);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    return cv.toDataURL('image/jpeg', 0.82);
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function snapScreen() {
+  const clip = V.clip; const err = h('div', { class: 'err' });
+  const input = h('input', { type: 'file', accept: 'image/*', capture: 'user', style: 'display:none' });
+  const preview = h('div', { class: 'center' });
+  const openBtn = h('button', { class: 'btn primary mt', onclick: () => input.click() }, shot ? '📸  Retake' : '📸  Open camera');
+  const sendBtn = h('button', { class: 'btn primary mt hide' }, 'Send it');
+  const show = () => {
+    preview.replaceChildren(shot ? h('img', { class: 'shot', src: shot, alt: '' }) : h('div', { class: 'big-emoji' }, '🤳'));
+    sendBtn.classList.toggle('hide', !shot);
+    openBtn.textContent = shot ? '📸  Retake' : '📸  Open camera';
+    openBtn.classList.toggle('primary', !shot);
+  };
+  input.addEventListener('change', async () => {
+    const f = input.files && input.files[0]; input.value = '';
+    if (!f) return;
+    err.textContent = ''; openBtn.disabled = true;
+    try { shot = await shrinkPhoto(f); buzz(20); } catch (e) { err.textContent = e.message; }
+    openBtn.disabled = false; show();
+  });
+  sendBtn.addEventListener('click', async () => {
+    if (!shot || sending) return;
+    sending = true; sendBtn.disabled = true; sendBtn.textContent = 'Sending…'; err.textContent = '';
+    try { await api('selfie', { pid, image: shot }); buzz([20, 40, 20]); }
+    catch (e) { err.textContent = e.message; sendBtn.disabled = false; sendBtn.textContent = 'Send it'; }
+    sending = false;
+  });
+  show();
+  return h('div', {},
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, `Selfie · ${clip.n} of ${clip.of}`), h('span', { class: 'clock', id: 'clock' }, '')),
+    h('div', { class: 'card center' }, h('div', { class: 'subject' }, clip.prompt), preview, input, openBtn, sendBtn, err),
+    h('p', { class: 'center' }, 'Commit to the bit. Claude is watching.'));
 }
 
 // bits that change without rebuilding the screen (so typing and slider aren't interrupted)
@@ -281,7 +396,9 @@ function refresh(key) {
   }
   const waiting = $('#waitingOn');
   if (waiting) {
-    const left = V.players.filter(p => !p.locked && p.chips > 0).length;
+    const left = V.phase === 'asking' ? V.players.filter(p => p.locked && !p.answered).length
+      : V.phase === 'snapping' ? V.players.filter(p => !p.snapped && p.chips > 0).length
+      : V.players.filter(p => !p.locked && p.chips > 0).length;
     waiting.textContent = left ? `Waiting on ${left} more…` : 'Everyone\'s in.';
   }
   const list = $('#seatlist');
@@ -290,7 +407,7 @@ function refresh(key) {
     list.replaceChildren(...sorted.map(p => h('li', { class: p.me ? 'me' : '' }, h('span', {}, p.name), h('span', {}, fmt(p.chips)))));
   }
 }
-setInterval(() => { if (V && V.phase === 'betting') refresh(); }, 250);
+setInterval(() => { if (V && ['betting', 'asking', 'snapping'].includes(V.phase)) refresh(); }, 250);
 
 // keep the phone screen awake during the game (needs https, so the cloud version only)
 let wakeLock = null;

@@ -117,7 +117,10 @@ function sounds(prev, next) {
   if (next.phase === 'betting' && prev.phase === 'betting' && locked(next) > locked(prev)) { beep(1320, 0.08, 'triangle'); beep(1760, 0.08, 'triangle', 0.05, 0.07); }
   if (next.players.length > prev.players.length) { beep(660, 0.1, 'triangle'); beep(990, 0.14, 'triangle', 0.05, 0.08); }
   if (next.phase === 'closed' && prev.phase === 'betting') beep(110, 0.35, 'sine', 0.12);
-  if (next.phase === 'results' && prev.phase !== 'results') [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.22, 'triangle', 0.06, i * 0.09));
+  if (next.phase === 'results' && prev.phase !== 'results' && !(next.lastResult && next.lastResult.kind === 'selfie')) [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.22, 'triangle', 0.06, i * 0.09));
+  if (next.phase === 'asking' && prev.phase !== 'asking') { beep(220, 0.12, 'sawtooth', 0.05); beep(880, 0.18, 'triangle', 0.06, 0.1); }
+  if (next.phase === 'snapping' && prev.phase === 'snapping' && next.selfiesIn > prev.selfiesIn) shutter();
+  if (next.phase === 'asking' && prev.phase === 'asking' && next.players.filter(p => p.answered).length > prev.players.filter(p => p.answered).length) beep(1320, 0.07, 'triangle');
 }
 
 // ------------------------------------------------------------------ video control
@@ -130,10 +133,11 @@ function localFor(clip) {
   return k ? localFiles[k] : null;
 }
 function srcFor(clip) {
-  if (!clip) return null;
+  if (!clip || clip.kind !== 'clip') return null;
   return dropped[clip.id] || localFor(clip) || (clip.available ? clip.url : null);
 }
-function clipsReady() { return S.clips.filter(c => dropped[c.id] || localFor(c) || c.available).length; }
+function videoClips() { return S.clips.filter(c => c.kind === 'clip'); }
+function clipsReady() { return videoClips().filter(c => dropped[c.id] || localFor(c) || c.available).length; }
 
 // "Load clips folder": the videos play straight off this laptop, nothing gets uploaded
 const folderInput = h('input', { type: 'file', multiple: true, style: 'display:none' });
@@ -149,7 +153,7 @@ folderInput.addEventListener('change', () => {
     n++;
   }
   folderInput.value = '';
-  toast(n ? `Loaded ${n} video${n === 1 ? '' : 's'} · ${clipsReady()} of ${S.clips.length} clips ready` : 'No videos found in that folder', !!n);
+  toast(n ? `Loaded ${n} video${n === 1 ? '' : 's'} · ${clipsReady()} of ${videoClips().length} clips ready` : 'No videos found in that folder', !!n);
   lastPhaseKey = '';
   render();
 });
@@ -209,7 +213,7 @@ async function enterPhase() {
   const src = ensureSrc(clip);
   stopWatching();
   hideResume();
-  if (!clip) return;
+  if (!clip || clip.kind !== 'clip') { video.pause(); return; }
   if (!src) { // no video for this clip: keep the game moving
     if (S.phase === 'playing') post('open-bets');
     if (S.phase === 'revealing') post('revealed');
@@ -265,13 +269,13 @@ function render() {
   $('#pot').textContent = '£' + fmt(S.pot);
   const where = {
     lobby: 'Doors open', finished: 'Cashing out', leaderboard: 'Chip count',
-  }[S.phase] || (clip ? `Clip ${S.clipIndex + 1} of ${S.clipCount} · ${clip.round}${clip.finale ? ' · FINALE' : ''}` : '');
+  }[S.phase] || (clip ? (S.phase === 'round' ? `Round ${clip.seg + 1} · ${clip.round}` : `Round ${clip.seg + 1} · ${clip.round} · ${clip.n} of ${clip.of}${clip.finale ? ' · FINALE' : ''}`) : '');
   $('#where').textContent = where;
 
   renderRail();
 
   const videoPhases = ['intro', 'playing', 'betting', 'closed', 'revealing'];
-  const onStage = videoPhases.includes(S.phase);
+  const onStage = !!clip && clip.kind === 'clip' && videoPhases.includes(S.phase);
   $('#stage').classList.toggle('hide', !onStage);
   $('#content').classList.toggle('hide', onStage);
   $('#vidWrap').classList.toggle('frozen', ['betting', 'closed', 'intro'].includes(S.phase));
@@ -292,8 +296,11 @@ function renderRail() {
     let tag = '', tagYes = false;
     if (p.chips <= 0) sub = 'Bust';
     if (S.phase === 'betting') { tag = p.locked ? 'Locked in' : 'Thinking…'; tagYes = p.locked; }
+    if (S.phase === 'asking') { tag = p.answered ? 'Answered' : 'Thinking…'; tagYes = p.answered; }
+    if (S.phase === 'snapping') { tag = p.snapped ? 'Photo in' : 'Posing…'; tagYes = p.snapped; }
     if (S.phase === 'closed' || S.phase === 'revealing') { tag = p.bet ? `Stake ${fmt(p.bet.amount)}` : ''; tagYes = true; }
-    const seat = h('div', { class: `seat${p.locked && S.phase === 'betting' ? ' locked' : ''}${p.online ? '' : ' offline'}${p.chips <= 0 ? ' bust' : ''}`, 'data-pid': p.id },
+    const hot = (S.phase === 'betting' && p.locked) || (S.phase === 'asking' && p.answered) || (S.phase === 'snapping' && p.snapped);
+    const seat = h('div', { class: `seat${hot ? ' locked' : ''}${p.online ? '' : ' offline'}${p.chips <= 0 ? ' bust' : ''}`, 'data-pid': p.id },
       h('div', { class: 'chip', style: `--c:${CHIP_COLOURS[i % CHIP_COLOURS.length]}` }),
       h('div', { style: 'min-width:0' }, h('div', { class: 'nm' }, p.name), h('div', { class: 'sub' }, sub)),
       h('div', {}, h('div', { class: 'chips', 'data-chips': p.chips }, fmt(tweenFrom(p.id, p.chips))), tag ? h('div', { class: `tag${tagYes ? ' yes' : ''}` }, tag) : null));
@@ -349,7 +356,7 @@ function renderOverlay() {
   if (S.phase === 'intro') {
     ov.style.justifyContent = 'center';
     ov.append(h('div', { style: 'text-align:center' },
-      h('div', { class: 'eyebrow' }, `${clip.round} · Clip ${S.clipIndex + 1}`),
+      h('div', { class: 'eyebrow' }, `${clip.round} · ${clip.n} of ${clip.of}`),
       h('div', { class: 'big' }, clip.caption || 'What happens next?'),
       clip.hint ? h('div', { class: 'hint' }, h('small', {}, 'The internet called it'), `“${clip.hint}”`) : null,
       clip.finale ? h('div', { class: 'eyebrow', style: 'margin-top:2vh; color:var(--red-2)' }, 'Finale · all-in allowed') : null,
@@ -362,7 +369,7 @@ function renderOverlay() {
   ov.style.justifyContent = 'flex-end';
 
   if (S.phase === 'betting') {
-    ov.append(h('div', { class: 'freeze-banner' }, 'What happens next?'));
+    ov.append(h('div', { class: 'freeze-banner' }, clip.banner || 'What happens next?'));
     ov.append(timerEl());
     const locked = S.players.filter(p => p.locked).length;
     const active = S.players.filter(p => p.chips > 0).length;
@@ -388,7 +395,7 @@ let lastTickSecond = null;
 function updateTimer(root) {
   const el = root || $('#timer'); if (!el || !S || !S.betDeadline) return;
   const left = Math.max(0, (S.betDeadline - (Date.now() + clockOffset)) / 1000);
-  const total = S.config.betSeconds;
+  const total = S.betTotal || S.config.betSeconds;
   el.querySelector('#timerNum').textContent = Math.ceil(left);
   el.querySelector('#timerArc').setAttribute('stroke-dashoffset', String(276.5 * (1 - left / total)));
   el.classList.toggle('urgent', left <= 5);
@@ -396,7 +403,7 @@ function updateTimer(root) {
   if (sec <= 5 && sec > 0 && sec !== lastTickSecond && root === undefined) beep(660, 0.05, 'square', 0.03);
   lastTickSecond = sec;
 }
-setInterval(() => { if (S && S.phase === 'betting') updateTimer(); }, 200);
+setInterval(() => { if (S && ['betting', 'asking', 'snapping'].includes(S.phase)) updateTimer(); }, 200);
 
 function autoLeft() { return S && S.autoAt ? Math.max(0, Math.ceil((S.autoAt - (Date.now() + clockOffset)) / 1000)) : 0; }
 let lastAutoSecond = null;
@@ -418,6 +425,7 @@ let contentKey = '';
 function renderContent() {
   const c = $('#content');
   const clip = S.clip;
+  if (renderNewRounds(c, clip)) return;
   if (S.phase === 'leaderboard' || S.phase === 'finished') {
     const key = `${S.phase}|${S.clipIndex}|${S.players.map(p => p.id + ':' + p.chips + ':' + p.name).join(',')}`;
     if (key === contentKey) return; // don't replay the animation for an unrelated update
@@ -461,7 +469,7 @@ function renderContent() {
           h('div', { class: 'rule' }, h('b', {}, fmt(S.config.ante)), h('span', {}, 'chip ante every clip')),
           h('div', { class: 'rule' }, h('b', {}, `${S.config.multiplierCap}×`), h('span', {}, 'max payout · no all-in till the finale'))),
         h('div', { style: 'margin-top:2.4vh; display:flex; align-items:center; gap:1vw; color:var(--muted); font-size:clamp(13px,1vw,18px)' },
-          h('span', {}, `Clips ready: ${clipsReady()} of ${S.clips.length}`),
+          h('span', {}, `Clips ready: ${clipsReady()} of ${videoClips().length}`),
           h('button', { class: 'btn', onclick: pickFolder }, 'Load clips folder'))),
       card));
     if (S.clipsError) c.append(h('div', { class: 'toast', style: 'position:static; transform:none; margin-top:2vh' }, S.clipsError));
@@ -527,7 +535,7 @@ function renderContent() {
         h('div', { class: 'big', style: 'color:var(--gold-2)' }, sorted[0].name),
         h('div', { class: 'lead', style: 'margin:0 auto' }, `takes the £${fmt(S.pot)} pot with ${fmt(sorted[0].chips)} chips`)));
     } else {
-      c.append(h('div', { class: 'eyebrow', style: 'margin-bottom:2vh' }, `Chip count after clip ${S.clipIndex + 1}`));
+      c.append(h('div', { class: 'eyebrow', style: 'margin-bottom:2vh' }, clip ? `Chip count · ${clip.round}${clip.of > 1 ? ` ${clip.n} of ${clip.of}` : ''}` : 'Chip count'));
       if (R && R.highlights && R.highlights.length) {
         c.append(h('div', { class: 'cards' }, R.highlights.map((card, i) =>
           h('div', { class: `hcard ${card.kind}`, style: `animation-delay:${1.6 + i * 0.7}s` }, card.text))));
@@ -558,6 +566,188 @@ function renderContent() {
   }
 }
 
+
+// ------------------------------------------------------------------ round cards, Quick Fire, Selfie
+const ROUND_WORDS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve'];
+let galleryTimers = [];
+function clearGallery() { galleryTimers.forEach(clearTimeout); galleryTimers = []; }
+function selfieSrc(pid) { return `/selfie/${encodeURIComponent(pid)}.jpg?t=${encodeURIComponent(S.clip ? S.clip.id : '')}${KEY ? '&key=' + encodeURIComponent(KEY) : ''}`; }
+function pName(pid) { const p = S.players.find(x => x.id === pid); return p ? p.name : '?'; }
+
+function quizOptions(clip, mark, picks) {
+  return h('div', { class: 'options quiz-opts' }, clip.options.map((o, i) => {
+    const who = picks ? picks.filter(x => x.answer === i).map(x => x.name) : [];
+    return h('div', { class: `opt${mark !== undefined && mark !== null ? (i === mark ? ' right' : ' wrong') : ''}`, style: `animation-delay:${0.08 * i}s` },
+      h('span', { class: 'L' }, LETTERS[i]), h('span', { style: 'flex:1' }, o),
+      who.length ? h('span', { class: 'who' }, who.join(', ')) : null);
+  }));
+}
+
+function renderNewRounds(c, clip) {
+  // ---- round title card
+  if (S.phase === 'round' && clip) {
+    const key = `round|${clip.seg}`;
+    if (key === contentKey) return true;
+    contentKey = key; clearGallery(); c.replaceChildren();
+    const seg = S.segments[clip.seg] || { title: clip.round, rules: [] };
+    c.append(h('div', { class: 'roundcard' },
+      h('div', { class: 'rc-chip' }, h('div', { class: 'chip', style: '--c:var(--red)' })),
+      h('div', { class: 'rc-num' }, `Round ${ROUND_WORDS[clip.seg] || clip.seg + 1}`),
+      h('div', { class: 'rc-title' }, seg.title),
+      seg.rules && seg.rules.length ? h('ul', { class: 'rc-rules' }, seg.rules.map((r, i) => h('li', { style: `animation-delay:${0.9 + i * 0.45}s` }, r))) : null,
+      S.autoAt ? h('div', { class: 'eyebrow rc-auto' }, 'Starting in ', h('span', { 'data-count': '1' }, autoLeft()), '…') : null));
+    drumroll(1.2);
+    return true;
+  }
+  if (!clip || clip.kind === 'clip') { if (contentKey.startsWith('gallery')) clearGallery(); return false; }
+
+  // ---- Quick Fire
+  if (clip.kind === 'quiz' && ['intro', 'betting', 'asking', 'closed', 'results'].includes(S.phase)) {
+    contentKey = ''; clearGallery(); c.replaceChildren();
+    const head = h('div', { class: 'qf-head' },
+      h('div', { class: 'eyebrow' }, `Quick Fire · question ${clip.n} of ${clip.of}`),
+      h('div', { class: 'qf-cat-label' }, 'The subject is'),
+      h('div', { class: `qf-cat${S.phase === 'intro' ? ' slam' : ''}` }, clip.category));
+    if (S.phase === 'intro') {
+      c.append(h('div', { class: 'qf' }, head,
+        h('div', { class: 'lead', style: 'margin:2vh auto 0; text-align:center' }, `How sure are you? Bets open in a second. Max ${S.config.quizBetCap} chips.`)));
+      return true;
+    }
+    if (S.phase === 'betting') {
+      const locked = S.players.filter(p => p.locked).length; const active = S.players.filter(p => p.chips > 0).length;
+      c.append(h('div', { class: 'qf' }, timerEl(), head,
+        h('div', { class: 'qf-mystery' }, '?'),
+        h('div', { class: 'lead', style: 'margin:1vh auto 0; text-align:center' }, `Bet on the subject. Question drops when the money's down.`),
+        h('div', { class: 'qf-count' }, `${locked} of ${active} bets in`)));
+      return true;
+    }
+    if (S.phase === 'asking' || S.phase === 'closed') {
+      const answered = S.players.filter(p => p.answered).length; const playing = S.players.filter(p => p.bet).length;
+      c.append(h('div', { class: 'qf' }, S.phase === 'asking' ? timerEl() : null,
+        h('div', { class: 'eyebrow' }, `${clip.category} · question ${clip.n} of ${clip.of}`),
+        h('div', { class: 'qf-q' }, clip.question || ''),
+        quizOptions(clip),
+        S.phase === 'asking' ? h('div', { class: 'qf-count' }, `${answered} of ${playing} answered`)
+          : h('div', { class: 'qf-count gold' }, 'Answers in. The answer is…', S.autoAt ? h('span', { 'data-count': '1', style: 'margin-left:.5em' }, autoLeft()) : null)));
+      return true;
+    }
+    if (S.phase === 'results' && S.lastResult) {
+      const R = S.lastResult;
+      const picks = R.rows.filter(r => r.answer !== null && r.answer !== undefined).map(r => ({ name: r.name, answer: r.answer }));
+      let maths;
+      if (R.right === 0) maths = 'Nobody got it. The bank keeps every stake.';
+      else if (R.wrong === 0) maths = 'Everybody got it. Stakes back, no winnings.';
+      else maths = `${R.wrong} wrong ÷ ${R.right} right = ${+R.multiplier.toFixed(2)}× your stake${R.capped ? ` (capped at ${S.config.multiplierCap}×)` : ''}`;
+      c.append(h('div', { class: 'qf' },
+        h('div', { class: 'eyebrow' }, `${clip.category} · question ${clip.n} of ${clip.of}`),
+        h('div', { class: 'qf-q small' }, clip.question || ''),
+        quizOptions(clip, R.correctIndex, picks),
+        clip.fact ? h('div', { class: 'qf-fact' }, clip.fact) : null,
+        h('div', { class: 'maths', style: 'margin-top:1.6vh' }, maths),
+        h('div', { class: 'qf-deltas' }, R.rows.map(r => h('div', { class: `qd ${r.delta > 0 ? 'up' : r.delta < 0 ? 'down' : 'flat'}` },
+          h('span', {}, r.name), h('b', {}, signed(r.delta)))))));
+      return true;
+    }
+  }
+
+  // ---- Selfie
+  if (clip.kind === 'selfie' && ['intro', 'snapping', 'selfie-judging', 'gallery', 'results'].includes(S.phase)) {
+    if (S.phase === 'intro') {
+      contentKey = ''; clearGallery(); c.replaceChildren();
+      c.append(h('div', { class: 'sf' },
+        h('div', { class: 'eyebrow' }, `Selfie · prompt ${clip.n} of ${clip.of}`),
+        h('div', { class: 'sf-prompt slam' }, clip.prompt),
+        h('div', { class: 'lead', style: 'margin:2vh auto 0; text-align:center' }, 'Phones out. Your camera\'s about to open. Commit to the bit.'),
+        S.autoAt ? h('div', { class: 'eyebrow', style: 'margin-top:2vh' }, 'Cameras out in ', h('span', { 'data-count': '1' }, autoLeft()), '…') : null));
+      return true;
+    }
+    if (S.phase === 'snapping') {
+      contentKey = ''; clearGallery(); c.replaceChildren();
+      c.append(h('div', { class: 'sf' }, timerEl(),
+        h('div', { class: 'eyebrow' }, 'Cameras out'),
+        h('div', { class: 'sf-prompt' }, clip.prompt),
+        h('div', { class: 'sf-tiles' }, S.players.filter(p => p.chips > 0 || p.snapped).map(p =>
+          h('div', { class: `sf-tile${p.snapped ? ' in' : ''}` }, h('div', { class: 'ico' }, p.snapped ? '📸' : '…'), h('div', { class: 'nm' }, p.name))))));
+      return true;
+    }
+    if (S.phase === 'selfie-judging') {
+      const key = `sj|${S.clipIndex}`;
+      if (key === contentKey) return true;
+      contentKey = key; clearGallery(); c.replaceChildren();
+      const n = (S.selfie && S.selfie.count) || 0;
+      c.append(h('div', { class: 'sf' },
+        h('div', { class: 'eyebrow' }, clip.prompt),
+        h('div', { class: 'sf-judging' }, h('span', { class: 'dots' }), 'Claude is studying your faces…'),
+        h('div', { class: 'wall' }, Array.from({ length: n }, (_, i) => h('div', { class: 'polaroid back', style: `--r:${(i % 2 ? 1 : -1) * (2 + (i * 7) % 5)}deg` }, h('div', { class: 'ph' }), h('div', { class: 'cap' }, '?'))))));
+      return true;
+    }
+    if (S.phase === 'gallery' && S.selfie) {
+      const sv = S.selfie;
+      const key = `gallery|${S.clipIndex}|${sv.status}|${sv.winner || ''}|${sv.order.join(',')}`;
+      if (key === contentKey) return true;
+      contentKey = key; clearGallery(); c.replaceChildren();
+      if (!sv.entries.length) {
+        c.append(h('div', { class: 'sf' }, h('div', { class: 'sf-prompt' }, 'Nobody sent a photo.'), h('div', { class: 'lead', style: 'margin:0 auto; text-align:center' }, 'Cowards, the lot of you.')));
+        return true;
+      }
+      const manual = !sv.winner; // the judge didn't answer: the dealer picks
+      const wall = h('div', { class: 'wall' });
+      const banner = h('div', { class: 'eyebrow', style: 'text-align:center' }, clip.prompt);
+      const verdict = h('div', { class: 'verdict' });
+      c.append(h('div', { class: 'sf' }, banner, wall, verdict));
+      const R = sv.revealSeconds * 1000;
+      sv.order.forEach((pid, i) => {
+        const isWin = pid === sv.winner;
+        const card = h('div', { class: `polaroid${manual ? ' pick' : ''}`, style: `--r:${(i % 2 ? 1 : -1) * (2 + (i * 7) % 5)}deg`, onclick: manual ? () => post('crown', { pid }) : null },
+          h('img', { class: 'ph', src: selfieSrc(pid), alt: '' }),
+          h('div', { class: 'cap' }, pName(pid)),
+          sv.roasts[pid] ? h('div', { class: 'roast' }, sv.roasts[pid]) : null);
+        wall.append(card);
+        if (manual) { card.classList.add('shown'); return; }
+        const at = isWin ? sv.order.length * R + 1800 : i * R + 300;
+        if (isWin) galleryTimers.push(setTimeout(() => { drumroll(1.6); verdict.replaceChildren(h('div', { class: 'eyebrow' }, 'And the winner is…')); }, at - 1800));
+        galleryTimers.push(setTimeout(() => {
+          card.classList.add('shown');
+          if (isWin) {
+            card.classList.add('winner');
+            wall.classList.add('has-winner');
+            verdict.replaceChildren(h('div', { class: 'crown-line' }, '👑 ', pName(pid)), sv.reason ? h('div', { class: 'reason' }, `“${sv.reason}”`) : null);
+            fanfare(); confetti();
+          } else shutter();
+        }, at));
+      });
+      if (manual) verdict.replaceChildren(h('div', { class: 'ai-status bad', style: 'justify-content:center' }, sv.status === 'off' ? 'No AI judge tonight. Dealer, tap the winning photo.' : 'Claude didn\'t answer. Dealer, tap the winning photo.'));
+      return true;
+    }
+    if (S.phase === 'results' && S.lastResult) {
+      const R = S.lastResult; const key = `sres|${S.clipIndex}|${R.winner}`;
+      if (key === contentKey) return true;
+      contentKey = key; clearGallery(); c.replaceChildren();
+      c.append(h('div', { class: 'sf' },
+        h('div', { class: 'eyebrow' }, clip.prompt),
+        h('div', { class: 'polaroid winner shown solo', style: '--r:-2deg' }, h('img', { class: 'ph', src: selfieSrc(R.winner), alt: '' }), h('div', { class: 'cap' }, pName(R.winner))),
+        h('div', { class: 'crown-line' }, `👑 ${pName(R.winner)} `, h('span', { class: 'up' }, `+${fmt(R.prize)}`)),
+        R.reason ? h('div', { class: 'reason' }, `“${R.reason}”`) : null));
+      return true;
+    }
+  }
+  return false;
+}
+
+// a bit of theatre
+function drumroll(sec) { for (let t = 0; t < sec; t += 0.055) beep(70 + Math.random() * 25, 0.05, 'triangle', 0.05 + t * 0.03, t); }
+function fanfare() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => beep(f, i > 3 ? 0.4 : 0.16, 'triangle', 0.07, i * 0.13)); }
+function shutter() { beep(2400, 0.03, 'square', 0.03); beep(900, 0.06, 'square', 0.03, 0.04); }
+function confetti() {
+  const box = h('div', { class: 'confetti' });
+  const cols = ['#e9c46a', '#f6dc94', '#c8102e', '#3ddc84', '#f6efe0', '#1f5fbf'];
+  for (let i = 0; i < 90; i++) {
+    box.append(h('i', { style: `left:${Math.random() * 100}%; background:${cols[i % cols.length]}; animation-delay:${Math.random() * 0.6}s; animation-duration:${2.2 + Math.random() * 1.6}s; --x:${(Math.random() - 0.5) * 30}vw; --spin:${Math.random() * 900}deg` }));
+  }
+  document.body.append(box);
+  setTimeout(() => box.remove(), 4800);
+}
+
 function countUp(el, from, to) {
   const t0 = performance.now();
   const step = (t) => {
@@ -581,23 +771,37 @@ function renderControls() {
     ctl.append(b);
   };
   const last = S.clipIndex + 1 >= S.clipCount;
+  const kind = clip ? clip.kind : null;
+  const nextIsNewRound = !last && S.clips[S.clipIndex + 1] && clip && S.clips[S.clipIndex + 1].seg !== clip.seg;
+  const nextLabel = nextIsNewRound ? 'Next round  →' : kind === 'quiz' ? 'Next question  →' : kind === 'selfie' ? 'Next prompt  →' : 'Next clip  →';
   if (S.autoAt) {
     ctl.append(h('div', { class: 'auto-chip' }, `${S.autoLabel} in `, h('b', { 'data-count': '1' }, autoLeft()), 's'),
       h('button', { class: 'btn', onclick: () => post('hold') }, 'Hold'));
   }
   switch (S.phase) {
-    case 'lobby': btn(S.clipCount ? 'Deal them in  →' : 'No clips in clips.json', () => post('start'), { primary: true, disabled: !S.clipCount }); break;
+    case 'lobby': btn(S.clipCount ? 'Deal them in  →' : 'Nothing in the running order', () => post('start'), { primary: true, disabled: !S.clipCount }); break;
+    case 'round': btn('Start the round  →', () => post('start-round'), { primary: true }); btn('Skip this round', () => post('segment', { index: clip.seg + 1 }), { disabled: !S.segments[clip.seg + 1] }); break;
     case 'intro':
+      if (kind === 'quiz') { btn('Open bets', () => post('open-bets'), { primary: true }); btn('Skip question', () => post('next')); break; }
+      if (kind === 'selfie') { btn('Cameras out  📸', () => post('open-bets'), { primary: true }); btn('Skip prompt', () => post('next')); break; }
       btn(S.autoAt ? '▶  Play now' : '▶  Play clip', () => post('play'), { primary: true, disabled: !srcFor(clip) });
       btn('Open bets without video', () => post('open-bets'));
       btn('Skip clip', () => post('next'));
+      break;
+    case 'asking': btn('Close answers', () => post('close-answers'), { primary: true }); break;
+    case 'snapping': btn(`Close cameras (${S.selfiesIn} in)`, () => post('close-snaps'), { primary: true }); break;
+    case 'selfie-judging': btn('Skip prompt', () => post('next')); break;
+    case 'gallery':
+      if (S.selfie && S.selfie.winner) btn(S.autoAt ? 'Pay the winner now' : 'Pay the winner', () => post('crown'), { primary: true });
+      else if (S.selfie && S.selfie.entries.length) ctl.append(h('div', { class: 'auto-chip' }, 'Tap the winning photo'));
+      btn(nextLabel, () => post(last ? 'finish' : 'next'), { primary: !(S.selfie && S.selfie.entries.length) });
       break;
     case 'playing':
       btn('Freeze here & open bets', () => { video.pause(); stopWatching(); post('open-bets'); });
       btn('Restart clip', () => { lastPhaseKey = ''; render(); });
       break;
     case 'betting': btn('Close bets', () => post('close-bets'), { primary: true }); break;
-    case 'closed': btn(S.autoAt ? 'Reveal now  ▶' : 'Reveal  ▶', () => post('reveal'), { primary: true }); break;
+    case 'closed': btn(kind === 'quiz' ? 'Show the answer' : S.autoAt ? 'Reveal now  ▶' : 'Reveal  ▶', () => post('reveal'), { primary: true }); break;
     case 'revealing': btn('Skip to the result', () => { video.pause(); stopWatching(); post('revealed'); }); break;
     case 'judging': {
       const todo = S.players.filter(p => p.bet && p.bet.answer && p.judged === undefined).length;
@@ -605,11 +809,12 @@ function renderControls() {
       break;
     }
     case 'results':
-      btn('Chip count', () => post('leaderboard'), { primary: true });
+      if (kind === 'quiz' && clip.n < clip.of) btn(S.autoAt ? 'Next question now  →' : 'Next question  →', () => post('next'), { primary: true });
+      else btn('Chip count', () => post('leaderboard'), { primary: true });
       btn('Undo payout', () => post('undo'), { disabled: !S.canUndo });
       break;
     case 'leaderboard':
-      btn(last ? 'Finish & crown the winner' : 'Next clip  →', () => post(last ? 'finish' : 'next'), { primary: true });
+      btn(last ? 'Finish & crown the winner' : nextLabel, () => post(last ? 'finish' : 'next'), { primary: true });
       if (!last) btn('Finish game now', () => post('finish'));
       break;
     case 'finished':
@@ -630,11 +835,15 @@ function renderDrawer() {
   d.replaceChildren(
     h('div', { style: 'display:flex; justify-content:space-between; align-items:center' },
       h('h3', { style: 'margin:0' }, 'Dealer settings'), h('button', { class: 'icon-btn', onclick: toggleDrawer }, '✕')),
-    h('h3', {}, 'Clips'),
-    S.clips.map((c, i) => h('div', { class: 'row' },
-      h('span', { class: 'grow' }, `${i + 1}. ${c.id}`, c.finale ? ' · finale' : '', ' · ', c.type === 'choice' ? 'buttons' : 'typed'),
-      h('span', { style: `color:${c.available || dropped[c.id] || localFor(c) ? 'var(--green)' : 'var(--red-2)'}` }, localFor(c) || dropped[c.id] ? 'on this laptop' : c.available ? 'on server' : 'no file'),
-      h('button', { class: 'btn small', onclick: () => post('goto', { index: i }) }, i === S.clipIndex ? 'Restart' : 'Go'))),
+    h('h3', {}, 'Running order'),
+    S.segments.map(seg => [
+      h('div', { class: 'row', style: 'border-top-color:var(--line)' },
+        h('b', { class: 'grow', style: 'color:var(--gold-2)' }, `Round ${seg.index + 1} · ${seg.title} (${seg.count})`),
+        h('button', { class: 'btn small primary', onclick: () => post('segment', { index: seg.index }) }, 'Play round')),
+      S.clips.map((c, i) => c.seg !== seg.index ? null : h('div', { class: 'row', style: 'padding-left:12px' },
+        h('span', { class: 'grow' }, c.kind === 'clip' ? `${c.id} · ${c.type === 'choice' ? 'buttons' : 'typed'}` : c.id, c.finale ? ' · finale' : ''),
+        c.kind === 'clip' ? h('span', { style: `color:${c.available || dropped[c.id] || localFor(c) ? 'var(--green)' : 'var(--red-2)'}` }, localFor(c) || dropped[c.id] ? 'on this laptop' : c.available ? 'on server' : 'no file') : null,
+        h('button', { class: 'btn small', onclick: () => post('goto', { index: i }) }, i === S.clipIndex ? 'Restart' : 'Go')))]),
     h('div', { class: 'row' }, h('span', { class: 'grow' }, 'Videos play from a folder on this laptop'), h('button', { class: 'btn small', onclick: pickFolder }, 'Load clips folder')),
     h('h3', {}, 'Players'),
     S.players.length ? S.players.map(p => h('div', { class: 'row' },
@@ -646,7 +855,7 @@ function renderDrawer() {
     h('div', { class: 'row' }, h('span', { class: 'grow' }, 'Show the join code again'), h('button', { class: 'btn small', onclick: () => post('lobby') }, 'Lobby')),
     h('div', { class: 'row' }, h('span', { class: 'grow' }, 'Restart, same players, chips reset'), armed('ng1', 'Restart', () => post('new-game', { keepPlayers: true }))),
     h('div', { class: 'row' }, h('span', { class: 'grow' }, 'Wipe everything, players too'), armed('ng0', 'Wipe', () => post('new-game', { keepPlayers: false }))),
-    h('div', { class: 'row', style: 'color:var(--muted); font-size:13px' }, 'Rules live in config.json, clips in clips.json.'));
+    h('div', { class: 'row', style: 'color:var(--muted); font-size:13px' }, 'Rules live in config.json, the running order in show.json.'));
 }
 function toggleDrawer() { drawerOpen = !drawerOpen; $('#drawer').classList.toggle('open', drawerOpen); if (drawerOpen) renderDrawer(); }
 $('#gear').addEventListener('click', toggleDrawer);
