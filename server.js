@@ -22,6 +22,7 @@ const MAX_PLAYERS = 12;
 
 const DEFAULTS = {
   port: 7777, buyInPounds: 5, startingChips: 100, ante: 5, multiplierCap: 3, betSeconds: 45,
+  minMultiplier: 0.5,         // being right always pays at least half your stake, even when everyone called it
   autoFlow: true,             // the game moves itself along; the host just presses "Next clip"
   introSeconds: 6,            // clip title card before the video rolls
   revealCountdownSeconds: 4,  // "Bets are in" countdown before the reveal
@@ -231,7 +232,7 @@ function betLimits(chips, clip) {
 }
 
 // ---------------------------------------------------------------- scoring
-// You win stake × (wrong ÷ right), capped. Wrong answers lose their stake. The bank covers the rest.
+// You win stake × (wrong ÷ right), capped, and never less than the minimum. Wrong answers lose their stake. The bank covers the rest.
 function settle() {
   const clip = currentClip();
   const rows = [];
@@ -247,7 +248,7 @@ function settle() {
   const right = rows.filter(r => r.correct).length;
   const wrong = rows.length - right;
   const raw = right ? wrong / right : 0;
-  const multiplier = Math.min(raw, config.multiplierCap);
+  const multiplier = right ? Math.min(Math.max(raw, config.minMultiplier), config.multiplierCap) : 0;
   const beforeChips = Object.fromEntries(Object.values(game.players).map(p => [p.id, p.chips]));
   game.undo = { players: beforeChips };
   for (const r of rows) {
@@ -724,7 +725,7 @@ function playerView(pid) {
     serverNow: Date.now(),
     phase: game.phase,
     known: !!me,
-    config: { ante: config.ante, multiplierCap: config.multiplierCap, buyInPounds: config.buyInPounds },
+    config: { ante: config.ante, multiplierCap: config.multiplierCap, minMultiplier: config.minMultiplier, buyInPounds: config.buyInPounds },
     clip: publicClip(clip, false),
     clipNumber: game.clipIndex + 1,
     clipCount: clips.length,

@@ -504,8 +504,8 @@ function renderContent() {
     const R = S.lastResult;
     let maths;
     if (R.right === 0) maths = h('div', { class: 'maths' }, 'Nobody called it. ', h('b', {}, 'The bank keeps every stake.'));
-    else if (R.wrong === 0) maths = h('div', { class: 'maths' }, 'Everybody called it, so ', h('b', {}, 'stakes back and no winnings.'));
-    else maths = h('div', { class: 'maths' }, `${R.wrong} wrong ÷ ${R.right} right = `, h('b', {}, `${+R.multiplier.toFixed(2)}× your stake`), R.capped ? ` (capped at ${S.config.multiplierCap}×)` : '');
+    else if (R.wrong === 0) maths = h('div', { class: 'maths' }, 'Everybody called it, so it only pays ', h('b', {}, `${+R.multiplier.toFixed(2)}× your stake.`));
+    else maths = h('div', { class: 'maths' }, `${R.wrong} wrong ÷ ${R.right} right = `, h('b', {}, `${+R.multiplier.toFixed(2)}× your stake`), R.capped ? ` (capped at ${S.config.multiplierCap}×)` : R.raw < R.multiplier ? ` (never less than ${S.config.minMultiplier}×)` : '');
     c.append(h('div', { class: 'panel' },
       h('div', { class: 'eyebrow' }, 'What actually happened'),
       h('div', { class: 'answer-line' }, clip.type === 'choice' && R.correctIndex !== null ? `${LETTERS[R.correctIndex]} · ${R.correctText}` : R.correctText),
@@ -636,8 +636,8 @@ function renderNewRounds(c, clip) {
       const picks = R.rows.filter(r => r.answer !== null && r.answer !== undefined).map(r => ({ name: r.name, answer: r.answer }));
       let maths;
       if (R.right === 0) maths = 'Nobody got it. The bank keeps every stake.';
-      else if (R.wrong === 0) maths = 'Everybody got it. Stakes back, no winnings.';
-      else maths = `${R.wrong} wrong ÷ ${R.right} right = ${+R.multiplier.toFixed(2)}× your stake${R.capped ? ` (capped at ${S.config.multiplierCap}×)` : ''}`;
+      else if (R.wrong === 0) maths = `Everybody got it, so it only pays ${+R.multiplier.toFixed(2)}× your stake.`;
+      else maths = `${R.wrong} wrong ÷ ${R.right} right = ${+R.multiplier.toFixed(2)}× your stake${R.capped ? ` (capped at ${S.config.multiplierCap}×)` : R.raw < R.multiplier ? ` (never less than ${S.config.minMultiplier}×)` : ''}`;
       c.append(h('div', { class: 'qf' },
         h('div', { class: 'eyebrow' }, `${clip.category} · question ${clip.n} of ${clip.of}`),
         h('div', { class: 'qf-q small' }, clip.question || ''),

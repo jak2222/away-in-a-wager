@@ -152,7 +152,7 @@ function build(key) {
     let headline, cls, emoji;
     if (!mine) { headline = 'Sat that one out'; cls = ''; emoji = '🍿'; }
     else if (mine.correct && mine.delta > 0) { headline = clip && clip.kind === 'quiz' ? 'Nailed it!' : 'Called it!'; cls = 'up'; emoji = '🎉'; buzz([40, 50, 90]); }
-    else if (mine.correct) { headline = 'Right, but so was everyone'; cls = ''; emoji = '😐'; }
+    else if (mine.correct) { headline = 'Right, but so was everyone'; cls = ''; emoji = '🙂'; }
     else { headline = mine.auto ? 'No bet, ante gone' : 'Not this time'; cls = 'down'; emoji = '💸'; buzz(120); }
     return h('div', {},
       h('div', { class: 'card center' },
@@ -161,7 +161,7 @@ function build(key) {
         mine ? h('div', { class: `delta ${cls}` }, (mine.delta > 0 ? '+' : mine.delta < 0 ? '−' : '±') + fmt(Math.abs(mine.delta))) : null,
         h('p', {}, 'Answer: ', h('b', { style: 'color:var(--cream)' }, R.correctText || '—')),
         mine && mine.note ? h('p', { style: 'font-style:italic; color:var(--gold-2)' }, `Judge: “${mine.note}”`) : null,
-        R.right > 0 && R.wrong > 0 ? h('p', {}, `${R.wrong} wrong ÷ ${R.right} right paid ${+R.multiplier.toFixed(2)}×`) : null),
+        R.right > 0 ? h('p', {}, R.wrong > 0 ? `${R.wrong} wrong ÷ ${R.right} right paid ${+R.multiplier.toFixed(2)}×` : `Everyone got it, so it paid ${+R.multiplier.toFixed(2)}×`) : null),
       h('div', { class: 'card' }, h('div', { class: 'row' }, h('span', {}, 'Your stack'), h('b', { style: 'font-size:22px; color:var(--gold-2)' }, fmt(me.chips))),
         h('p', {}, `You're ${ordinal(me.rank)} of ${V.players.length}.`)));
   }
@@ -248,7 +248,7 @@ function betScreen() {
   const clip = V.clip; const lim = V.me.limits;
   if (draft.amount === null) draft.amount = lim.min;
   draft.amount = Math.min(lim.max, Math.max(lim.min, draft.amount));
-  const cap = V.config.multiplierCap;
+  const cap = V.config.multiplierCap; const floor = V.config.minMultiplier || 0;
 
   const err = h('div', { class: 'err' });
   const lockBtn = h('button', { class: 'btn primary mt', id: 'lockBtn' });
@@ -258,7 +258,7 @@ function betScreen() {
   const n = Math.max(1, V.players.filter(p => p.chips > 0).length);
   const ks = [...new Set([1, 2, 3, n].filter(k => k >= 1 && k <= n))];
   const oddsRows = ks.map(k => {
-    const mult = Math.min(cap, (n - k) / k);
+    const mult = Math.min(cap, Math.max(floor, (n - k) / k));
     const label = k === n ? (n === 1 ? 'Just you playing' : 'Everyone') : k === 1 ? 'Only you' : `${k} of you`;
     const val = h('b', {});
     return { k, mult, val, el: h('div', { class: 'orow' }, h('span', {}, label), val) };
@@ -269,7 +269,7 @@ function betScreen() {
   const update = () => {
     amountEl.textContent = fmt(draft.amount);
     slider.value = String(draft.amount);
-    const best = Math.min(cap, n - 1); // the most you can win with this many players
+    const best = Math.min(cap, Math.max(floor, n - 1)); // the most you can win with this many players
     winEl.textContent = best > 0 ? `Win up to +${fmt(Math.round(draft.amount * best))}` : 'Solo: stake back';
     for (const r of oddsRows) r.val.textContent = r.mult > 0 ? `+${fmt(Math.round(draft.amount * r.mult))}` : 'stake back';
     loseEl.textContent = `Lose ${fmt(draft.amount)}`;

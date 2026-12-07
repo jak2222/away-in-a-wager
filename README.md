@@ -41,7 +41,7 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 3. Bets close when everyone has locked in or the timer runs out. Anyone who didn't lock in pays the ante with no answer.
 4. Reveal plays the rest of the clip. Button clips score themselves. Typed clips go to a judging screen where you tick ✓ or ✗, then pay out. **Undo payout** fixes a mis-tick.
 
-**Scoring:** right answers win their stake × (wrong ÷ right), capped at 3×, and wrong answers lose their stake. Everyone starts with 100 chips and the ante is 5. Nobody can go all in until a clip marked `"finale": true`.
+**Scoring:** right answers win their stake × (wrong ÷ right), capped at 3× and never less than 0.5×, so being right always pays something. Wrong answers lose their stake. Everyone starts with 100 chips and the ante is 5. Nobody can go all in until a clip marked `"finale": true`.
 
 ## The running order
 
