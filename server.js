@@ -46,6 +46,9 @@ const DEFAULTS = {
 const config = Object.assign({}, DEFAULTS, readJSON(path.join(ROOT, 'config.json'), {}));
 const HOST_KEY = crypto.randomBytes(4).toString('hex');
 const BOOT_ID = crypto.randomBytes(4).toString('hex'); // changes every time the server starts
+// fingerprint of the screens' code: when it changes, phones reload themselves so nobody's stuck on an old version
+const BUILD = crypto.createHash('sha1').update(['play.js', 'play.html', 'host.js', 'host.html']
+  .map(f => { try { return fs.readFileSync(path.join(__dirname, 'public', f)); } catch (e) { return ''; } }).join('|')).digest('hex').slice(0, 10);
 // Dealer password for running the host screen from anywhere (set HOST_PASSWORD on the cloud server).
 const HOST_PASSWORD = process.env.HOST_PASSWORD || config.hostPassword || '';
 const hostToken = (pw) => crypto.createHash('sha256').update('away-in-a-wager:' + pw).digest('hex');
@@ -838,6 +841,7 @@ function hostView() {
   const clip = currentClip();
   return {
     role: 'host',
+    build: BUILD,
     serverNow: Date.now(),
     phase: game.phase,
     config,
@@ -875,6 +879,7 @@ function playerView(pid) {
   const clip = currentClip();
   const view = {
     role: 'player',
+    build: BUILD,
     serverNow: Date.now(),
     phase: game.phase,
     known: !!me,

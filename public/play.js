@@ -17,6 +17,7 @@ let es = null;
 let screenKey = '';
 let draft = { clipKey: '', answer: null, text: '', amount: null };
 let sending = false;
+let firstBuild = null;       // the game's version when this page loaded
 let shot = null;            // selfie round: the photo you've just taken (data URL), until it's sent
 
 function h(tag, attrs, ...kids) {
@@ -44,6 +45,8 @@ function connect() {
   es.addEventListener('state', (e) => {
     $('#conn').classList.remove('show');
     V = JSON.parse(e.data);
+    if (!firstBuild) firstBuild = V.build;
+    else if (V.build && V.build !== firstBuild) { location.reload(); return; } // the game's been updated: grab the new version
     clockOffset = V.serverNow - Date.now();
     render();
   });

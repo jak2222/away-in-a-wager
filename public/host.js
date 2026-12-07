@@ -20,6 +20,7 @@ const IS_LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 let restoreOffer = null;      // a saved game to offer back after a server restart
 let backupChecked = false;
 let lastBootId = null;
+let firstBuild = null; let updateNoticed = false;
 
 // ------------------------------------------------------------------ tiny DOM helper (text is always text)
 function h(tag, attrs, ...kids) {
@@ -46,6 +47,11 @@ function connect() {
   es.addEventListener('state', (e) => {
     $('#conn').classList.remove('show');
     const next = JSON.parse(e.data);
+    if (!firstBuild) firstBuild = next.build;
+    else if (next.build && next.build !== firstBuild && !updateNoticed) { // don't reload by itself: it would drop the clips folder
+      updateNoticed = true;
+      document.body.append(h('div', { class: 'toast', style: 'border-color:var(--gold); bottom:auto; top:9vh' }, 'The game\'s been updated. Refresh this page when there\'s a gap, then load the clips folder again.'));
+    }
     clockOffset = next.serverNow - Date.now();
     const prev = S;
     S = next;
