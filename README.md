@@ -50,8 +50,7 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
   - For typed answers, use `"type": "open"` with `answerText` and a `judging` guide.
 - Name each video after its `file` entry, for example `WHN-01.mp4`, and keep them all in one folder on the laptop.
 - **TEST-00** is a made-up test clip that ships with the game.
-- To download a Reddit clip with yt-dlp:
-  `yt-dlp -o WHN-01.mp4 "<reddit link>"`
+- **Getting the videos:** double-click **DOWNLOAD-CLIPS.bat** on a Windows PC. It grabs every clip on `clips-to-download.csv` into the `clips` folder, already named right. The list comes fresh from this repo each run, and clips you already have are skipped. The first run fetches yt-dlp and ffmpeg into a `tools` folder next to it, so nothing gets installed on the PC.
 - `config.json` holds the starting chips, ante, multiplier cap, bet timer and buy-in.
 
 ## Deploying to Render

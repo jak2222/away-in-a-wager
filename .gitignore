@@ -3,3 +3,5 @@ game-state.json
 clips/*
 !clips/TEST-00.mp4
 .DS_Store
+tools/
+clips-to-download.new

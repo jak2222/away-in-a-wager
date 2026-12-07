@@ -47,5 +47,131 @@
     "answerText": "Bulls charge in and knock the guy flying.",
     "judging": "WIN: bulls, cows or cattle charge in and hit or knock over the man.\nNOT ENOUGH: the cylinders explode or leak, he trips or drops them by himself.\nIF NOBODY NAILS IT: closest answer where an animal turns up and causes chaos takes it.",
     "finale": false
+  },
+  {
+    "id": "WHN-03",
+    "round": "What Happens Next",
+    "file": "WHN-03.mp4",
+    "source": "https://www.reddit.com/r/Whatcouldgowrong/comments/ll0ce0/wcgw_kicking_snow/",
+    "in": "0:00",
+    "pause": "0:01",
+    "out": "End",
+    "hint": "WCGW kicking snow",
+    "caption": "Fresh snow. One almighty kick. What happens next?",
+    "type": "choice",
+    "options": [
+      "Avalanche of snow",
+      "A little critter pops up from the snow",
+      "His shoe comes off",
+      "He falls through the snow into a ditch below"
+    ],
+    "answer": 2,
+    "finale": false
+  },
+  {
+    "id": "WHN-04",
+    "round": "What Happens Next",
+    "file": "WHN-04.mp4",
+    "source": "https://www.reddit.com/r/Whatcouldgowrong/comments/jlfodw/when_you_teach_the_no_so_tech_savvy_how_to_play_vr/",
+    "in": "0:00",
+    "pause": "0:17",
+    "out": "0:42",
+    "hint": "When you teach the no so tech savvy how to play VR",
+    "caption": "First time in VR. The whole family's watching. What happens next?",
+    "type": "choice",
+    "options": [
+      "She smashes the controllers into the man's face",
+      "She falls onto the child",
+      "She smashes the TV",
+      "She jumps into the wall"
+    ],
+    "answer": 3,
+    "finale": false
+  },
+  {
+    "id": "WHN-05",
+    "round": "What Happens Next",
+    "file": "WHN-05.mp4",
+    "source": "https://www.reddit.com/r/Whatcouldgowrong/comments/112ym1f/wcgw_if_i_feed_a_shark_with_my_toddler/",
+    "in": "0:00",
+    "pause": "0:02",
+    "out": "End",
+    "hint": "WCGW if I feed a shark with my toddler",
+    "caption": "Feeding time. The toddler's helping. What happens next?",
+    "type": "open",
+    "answerText": "The mum and toddler lose their balance and fall into the water together.",
+    "judging": "WIN: the mum, the toddler or both fall (or get pulled) into the water.\nNOT ENOUGH: the shark bites, lunges or jumps out but nobody ends up in the water.\nIF NOBODY NAILS IT: closest answer where someone nearly goes in or the toddler gets dangerously close takes it.",
+    "finale": false
+  },
+  {
+    "id": "WHN-06",
+    "round": "What Happens Next",
+    "file": "WHN-06.mp4",
+    "source": "https://www.reddit.com/r/yesyesyesyesno/comments/wus5st/dont_worry_ive_got_this/",
+    "in": "0:00",
+    "pause": "0:05",
+    "out": "End",
+    "hint": "Don't worry, I've got this",
+    "caption": "Don't worry. He's got this. What happens next?",
+    "type": "open",
+    "answerText": "He throws it straight into a bunch of other people.",
+    "judging": "WIN: he throws it at or into someone else, or it ends up hitting other people.\nNOT ENOUGH: he drops it, falls over, or it only hits himself.\nIF NOBODY NAILS IT: closest answer where the throw goes badly wrong takes it.",
+    "finale": false
+  },
+  {
+    "id": "WHN-07",
+    "round": "What Happens Next",
+    "file": "WHN-07.mp4",
+    "source": "https://www.reddit.com/r/yesyesyesyesno/comments/aqsj3d/good_samaritan_stops_cyclist_from_hitting_a/",
+    "in": "0:00",
+    "pause": "0:02",
+    "out": "End",
+    "hint": "Good Samaritan stops cyclist from hitting a…",
+    "caption": "A helpful stranger. A cyclist on a hill. What happens next?",
+    "type": "choice",
+    "options": [
+      "Gets hit by a car",
+      "Rides through someone's picnic",
+      "Wheel slips and he tumbles down the hill",
+      "Steals someone's ice cream as he cycles past them"
+    ],
+    "answer": 0,
+    "finale": false
+  },
+  {
+    "id": "MIF-01",
+    "round": "Make It or Fail",
+    "file": "MIF-01.mp4",
+    "source": "https://www.reddit.com/r/SweatyPalms/comments/1yexltw/id_just_be_waiting_behind_a_car_lol/",
+    "in": "0:00",
+    "pause": "0:13",
+    "out": "End",
+    "hint": "I'd just be waiting behind a car lol",
+    "caption": "Rush hour. One motorbike. Zero patience. Does he crash?",
+    "type": "choice",
+    "options": [
+      "Makes it",
+      "Crashes"
+    ],
+    "answer": 0,
+    "finale": false
+  },
+  {
+    "id": "MIF-02",
+    "round": "Make It or Fail",
+    "file": "MIF-02.mp4",
+    "source": "https://www.reddit.com/r/SweatyPalms/comments/ioqmy6/pilot_trying_to_land_on_aircraft_carrier/",
+    "in": "0:00",
+    "pause": "0:20",
+    "out": "End",
+    "hint": "Pilot trying to land on aircraft carrier",
+    "caption": "One jet. One very small runway. Does he make it?",
+    "type": "choice",
+    "options": [
+      "Makes it",
+      "Fails"
+    ],
+    "answer": 0,
+    "finale": false
   }
 ]
