@@ -9,6 +9,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { exec } = require('child_process');
+const Lines = require('./public/lines.js'); // what the voiceover says, shared with the host screen
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -42,13 +43,16 @@ const DEFAULTS = {
   bjCardSeconds: 5,           // Fast Blackjack: the quick title card
   aiModel: 'claude-haiku-5-5',
   aiMaxCalls: 100,            // hard cap per server run, so a bug can't burn API credit
+  voModel: 'eleven_v3',       // voiceover: ElevenLabs model, falls back to eleven_multilingual_v2 if the account can't use it
+  voVoice: 'onwK4e9ZLuTAKqWW03F9', // voiceover: default ElevenLabs voice (Daniel, a British broadcaster); pick another in dealer settings
+  voMaxChars: 30000,          // voiceover: hard cap on characters sent to ElevenLabs per server run
 };
 const config = Object.assign({}, DEFAULTS, readJSON(path.join(ROOT, 'config.json'), {}));
 const HOST_KEY = crypto.randomBytes(4).toString('hex');
 const BOOT_ID = crypto.randomBytes(4).toString('hex'); // changes every time the server starts
 // fingerprint of the screens' code: when it changes, phones reload themselves so nobody's stuck on an old version
-const BUILD = crypto.createHash('sha1').update(['play.js', 'play.html', 'host.js', 'host.html']
-  .map(f => { try { return fs.readFileSync(path.join(__dirname, 'public', f)); } catch (e) { return ''; } }).join('|')).digest('hex').slice(0, 10);
+const BUILD = crypto.createHash('sha1').update(fs.readdirSync(PUBLIC_DIR).filter(f => /\.(js|css|html)$/.test(f)).sort()
+  .map(f => fs.readFileSync(path.join(PUBLIC_DIR, f), 'utf8')).join('|')).digest('hex').slice(0, 10);
 // Dealer password for running the host screen from anywhere (set HOST_PASSWORD on the cloud server).
 const HOST_PASSWORD = process.env.HOST_PASSWORD || config.hostPassword || '';
 const hostToken = (pw) => crypto.createHash('sha256').update('away-in-a-wager:' + pw).digest('hex');
@@ -81,6 +85,8 @@ function newId() { return crypto.randomBytes(6).toString('hex'); }
 let clips = [];
 let segments = [];
 let clipsError = null;
+const SHOWS = ['show.json', 'show-2.json'].filter(f => fs.existsSync(path.join(ROOT, f)));
+let showNames = [];
 const pad2 = (n) => String(n).padStart(2, '0');
 function readList(name) {
   const raw = JSON.parse(fs.readFileSync(path.join(ROOT, name), 'utf8'));
@@ -93,6 +99,10 @@ function normClip(c, i) {
     id: String(c.id || `CLIP-${i + 1}`),
     round: String(c.round || 'What Happens Next'),
     file: String(c.file || ''),
+    yt: /^[\w-]{11}$/.test(c.yt || '') ? c.yt : '', // plays through YouTube's own player instead of a file
+    credit: String(c.credit || ''),
+    aspect: Number(c.aspect) || null,
+    title: String(c.title || c.hint || c.id || ''),
     source: c.source || '',
     in: parseTime(c.in) || 0,
     pause: parseTime(c.pause),
@@ -112,7 +122,7 @@ function normQuestion(q, i) {
   return {
     kind: 'quiz', type: 'choice',
     id: String(q.id || `QF-${pad2(i + 1)}`),
-    category: String(q.category || 'General knowledge'),
+    category: String(q.category || 'General knowledge'), title: String(q.category || ''),
     caption: String(q.category || 'General knowledge'),
     question: String(q.question || ''),
     options, answer: Number.isInteger(q.answer) ? q.answer : 0,
@@ -124,7 +134,7 @@ function normSelfie(x, i) {
   return {
     kind: 'selfie', type: 'selfie',
     id: String(x.id || `SELFIE-${i + 1}`),
-    prompt: String(x.prompt || 'Pull your best face'),
+    prompt: String(x.prompt || 'Pull your best face'), title: String(x.prompt || ''),
     caption: String(x.prompt || 'Pull your best face'),
     brief: String(x.brief || ''),
     finale: false,
@@ -133,7 +143,8 @@ function normSelfie(x, i) {
 function loadClips() {
   try {
     const allClips = readList('clips.json').map(normClip);
-    const show = readJSON(path.join(ROOT, 'show.json'), null);
+    const show = readJSON(path.join(ROOT, SHOWS[(game && game.show) || 0] || SHOWS[0]), null);
+    showNames = SHOWS.map((f, i) => (readJSON(path.join(ROOT, f), null) || {}).name || `Game ${i + 1}`);
     const segs = show && Array.isArray(show.segments) && show.segments.length ? show.segments : [{ type: 'clips', title: 'What Happens Next' }];
     const items = []; const segList = [];
     for (const raw of segs) {
@@ -147,6 +158,7 @@ function loadClips() {
       } else if (type === 'quickfire') list = readList(raw.file || 'quickfire.json').map(normQuestion);
       else if (type === 'blackjack') list = Array.from({ length: Math.max(1, Math.min(5, Number(raw.hands) || 1)) }, (_, i) => ({ kind: 'blackjack', type: 'blackjack', id: `BJ-${segList.length + 1}-${i + 1}`, caption: 'Fast Blackjack', finale: false }));
       else list = readList(raw.file || 'selfies.json').map(normSelfie);
+      if (Number.isInteger(raw.skip) && raw.skip > 0) list = list.slice(raw.skip);
       if (Number.isInteger(raw.take) && raw.take > 0) list = list.slice(0, raw.take);
       if (!list.length) continue;
       const segIndex = segList.length;
@@ -154,7 +166,8 @@ function loadClips() {
       const interlude = type === 'blackjack';
       const roundNo = interlude ? null : segList.filter(x => !x.interlude).length + 1;
       segList.push({
-        index: segIndex, type, title, interlude, roundNo,
+        index: segIndex, type, title, interlude, roundNo, vo: String(raw.vo || ''),
+        scene: { clips: /fail/i.test(title) ? 'aurora' : 'cinema', quickfire: 'fire', selfie: 'booth', blackjack: 'felt' }[type],
         banner: String(raw.banner || (type === 'clips' ? 'What happens next?' : '')),
         rules: Array.isArray(raw.rules) ? raw.rules.map(String).slice(0, 4) : interlude ? ['One hand each, all against the dealer', 'Blackjack pays 3 to 2', `Max ${config.bjBetCap} chips`] : [],
         from: items.length, count: list.length,
@@ -172,6 +185,7 @@ function loadClips() {
   }
 }
 function clipFileExists(clip) {
+  if (clip && clip.kind === 'clip' && clip.yt) return true;
   if (!clip || clip.kind !== 'clip' || !clip.file) return false;
   const p = path.resolve(CLIPS_DIR, clip.file);
   return p.startsWith(CLIPS_DIR + path.sep) && fs.existsSync(p);
@@ -188,6 +202,7 @@ function freshGame(keepPlayers) {
   }
   return {
     phase: 'lobby',
+    show: (game && game.show) || 0, // which running order: 0 = show.json, 1 = show-2.json
     clipIndex: 0,
     players,          // id -> { id, name, chips, joinedAt }
     bets: {},         // id -> { answer, amount, auto }
@@ -315,17 +330,27 @@ function highlights(rows, beforeChips, right, wrong) {
 }
 
 // ---------------------------------------------------------------- the game moving itself along
-let autoTimer = null;
+let autoTimer = null; let autoFn = null;
+// the voiceover's still talking: push the countdown back a touch so it isn't cut off
+function extendAuto(untilMs, phaseWas) {
+  if (!autoTimer || !game.autoAt || game.phase !== phaseWas) return false;
+  const at = Math.min(Date.now() + 25000, Math.max(game.autoAt, untilMs));
+  if (at <= game.autoAt + 50) return false;
+  clearTimeout(autoTimer); game.autoAt = at;
+  autoTimer = setTimeout(autoFn, at - Date.now());
+  return true;
+}
 function cancelAuto() { clearTimeout(autoTimer); autoTimer = null; game.autoAt = null; game.autoLabel = null; }
 function scheduleAuto(seconds, label, fn) {
   cancelAuto();
   if (!config.autoFlow) return;
   game.autoAt = Date.now() + seconds * 1000; game.autoLabel = label;
-  autoTimer = setTimeout(() => {
+  autoFn = () => {
     autoTimer = null; game.autoAt = null; game.autoLabel = null;
     try { fn(); } catch (e) { console.error('auto step failed:', e.message); }
     broadcast();
-  }, seconds * 1000);
+  };
+  autoTimer = setTimeout(autoFn, seconds * 1000);
 }
 
 // ---------------------------------------------------------------- AI judge (typed answers)
@@ -398,6 +423,48 @@ async function runAiJudge() {
 function afterJudging() {
   scheduleAuto(config.judgeReviewSeconds, 'Pay out', () => { if (game.phase === 'judging') settle(); });
 }
+
+// ---------------------------------------------------------------- voiceover (ElevenLabs)
+// The key lives on the server only (ELEVENLABS_API_KEY). The host screen asks for a line, gets an mp3 back and keeps its own copy,
+// so each line is only ever paid for once per laptop.
+const VO_BASE = (process.env.ELEVENLABS_BASE_URL || 'https://api.elevenlabs.io').replace(/\/$/, '');
+const VO_CACHE = new Map(); // hash -> mp3 buffer
+let voChars = 0; let voModel = config.voModel;
+function voAvailable() { return !!process.env.ELEVENLABS_API_KEY && voChars < config.voMaxChars; }
+async function speakLine(text, voice) {
+  const key = crypto.createHash('sha1').update(`${voice}|${text}`).digest('hex');
+  if (VO_CACHE.has(key)) return VO_CACHE.get(key);
+  if (!voAvailable()) throw new Error(process.env.ELEVENLABS_API_KEY ? 'Voiceover has hit its limit for tonight' : 'No ElevenLabs key on this server');
+  const ask = (model) => fetch(`${VO_BASE}/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_128`, {
+    method: 'POST', signal: AbortSignal.timeout(30000),
+    headers: { 'content-type': 'application/json', 'xi-api-key': process.env.ELEVENLABS_API_KEY },
+    body: JSON.stringify({ text, model_id: model }),
+  });
+  let r = await ask(voModel);
+  if ((r.status === 400 || r.status === 403 || r.status === 422) && voModel !== 'eleven_multilingual_v2') {
+    const why = (await r.text()).slice(0, 200);
+    if (/model/i.test(why)) { console.error(`Voiceover: ${voModel} refused, using eleven_multilingual_v2`); voModel = 'eleven_multilingual_v2'; r = await ask(voModel); }
+    else throw new Error(`ElevenLabs ${r.status}: ${why}`);
+  }
+  if (!r.ok) {
+    const why = (await r.text()).slice(0, 200);
+    throw new Error(r.status === 401 ? 'ElevenLabs didn\'t accept the key' : /quota/i.test(why) ? 'ElevenLabs is out of credit' : `ElevenLabs ${r.status}: ${why}`);
+  }
+  const buf = Buffer.from(await r.arrayBuffer());
+  voChars += text.length;
+  if (VO_CACHE.size > 400) VO_CACHE.delete(VO_CACHE.keys().next().value);
+  VO_CACHE.set(key, buf);
+  return buf;
+}
+async function listVoices() {
+  if (!process.env.ELEVENLABS_API_KEY) return [];
+  const r = await fetch(`${VO_BASE}/v1/voices`, { headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(r.status === 401 ? 'The key can\'t list voices, but it may still speak' : `ElevenLabs ${r.status}`);
+  const j = await r.json();
+  return (j.voices || []).map(v => ({ id: v.voice_id, name: v.name, about: [v.labels && v.labels.accent, v.labels && (v.labels.descriptive || v.labels.description), v.labels && v.labels.use_case].filter(Boolean).join(', ') }));
+}
+// real footage loops can replace the drawn backgrounds: drop lobby.mp4, fire.mp4 and so on into public/scenes
+function sceneVideos() { try { return fs.readdirSync(path.join(PUBLIC_DIR, 'scenes')).filter(f => /\.mp4$/i.test(f)).map(f => f.replace(/\.mp4$/i, '')); } catch (e) { return []; } }
 
 // ---------------------------------------------------------------- selfie round
 // Photos live in memory only, never on disk, and get binned when the prompt's done.
@@ -648,7 +715,8 @@ function closeBets() {
   }
   if (clip && clip.kind === 'quiz') return openAsking();
   game.phase = 'closed';
-  scheduleAuto(config.revealCountdownSeconds, 'Reveal', () => { if (game.phase === 'closed') game.phase = 'revealing'; });
+  // typed guesses go up on the telly for a laugh, so leave time to read them
+  scheduleAuto(config.revealCountdownSeconds + (clip && clip.type === 'open' ? 3 : 0), 'Reveal', () => { if (game.phase === 'closed') game.phase = 'revealing'; });
 }
 // Quick Fire: the question drops once the money's down
 function openAsking() {
@@ -772,6 +840,13 @@ const hostActions = {
     game.clipIndex = seg.from; resetClipState(); game.betDeadline = null; game.roundCardFor = null;
     toIntro();
   },
+  // Game One or Game Two: a different running order, everyone keeps their chips and seats
+  show(body) {
+    const i = Number(body.index);
+    if (!Number.isInteger(i) || !SHOWS[i]) throw new Error('No such game');
+    clearTimeout(betTimer);
+    game.show = i; loadClips(); resetClipState(); game.clipIndex = 0; game.roundCardFor = null; game.betDeadline = null; game.phase = 'lobby';
+  },
   finish() { clearTimeout(betTimer); game.phase = 'finished'; },
   lobby() { clearTimeout(betTimer); game.phase = 'lobby'; },
   adjust(body) {
@@ -794,6 +869,8 @@ const hostActions = {
     loadClips();
     const fresh = freshGame(false);
     fresh.players = players;
+    fresh.show = SHOWS[Number(g.show)] ? Number(g.show) : 0;
+    if (fresh.show !== game.show) { game.show = fresh.show; loadClips(); }
     fresh.clipIndex = Math.min(Math.max(0, Number(g.clipIndex) || 0), Math.max(0, clips.length - 1));
     fresh.roundsPlayed = Number(g.roundsPlayed) || 0;
     fresh.phase = ['lobby', 'finished'].includes(g.phase) ? g.phase : (g.phase === 'leaderboard' || g.phase === 'results' ? 'leaderboard' : 'intro');
@@ -819,6 +896,7 @@ function publicClip(clip, withAnswer) {
   Object.assign(base, { hint: clip.hint, options: clip.options });
   if (withAnswer) Object.assign(base, {
     file: clip.file, url: clip.file ? `/clips/${encodeURIComponent(clip.file)}` : '', available: clipFileExists(clip),
+    yt: clip.yt, credit: clip.credit, aspect: clip.aspect,
     in: clip.in, pause: clip.pause, out: clip.out, answer: clip.answer, answerText: clip.answerText,
     judging: clip.judging, source: clip.source,
   });
@@ -847,8 +925,11 @@ function hostView() {
     config,
     clipIndex: game.clipIndex,
     clipCount: clips.length,
-    clips: clips.map(c => ({ id: c.id, kind: c.kind, seg: c.seg, file: c.file, type: c.type, available: clipFileExists(c), finale: c.finale })),
+    clips: clips.map(c => ({ id: c.id, kind: c.kind, seg: c.seg, file: c.file, yt: c.yt, title: c.title || '', type: c.type, available: clipFileExists(c), finale: c.finale })),
     segments,
+    show: game.show || 0, shows: showNames,
+    sceneVideos: sceneVideos(),
+    voAvailable: voAvailable(), voVoice: config.voVoice,
     betTotal: game.betTotal,
     selfie: selfieView(true),
     selfiesIn: Object.keys(selfies).length,
@@ -870,7 +951,7 @@ function hostView() {
     join: joinInfo(),
     inCloud: IN_CLOUD,
     bootId: BOOT_ID,
-    backup: { clipIndex: game.clipIndex, phase: game.phase, roundsPlayed: game.roundsPlayed, players: game.players },
+    backup: { show: game.show || 0, clipIndex: game.clipIndex, phase: game.phase, roundsPlayed: game.roundsPlayed, players: game.players },
   };
 }
 
@@ -887,7 +968,7 @@ function playerView(pid) {
     clip: publicClip(clip, false),
     clipNumber: game.clipIndex + 1,
     clipCount: clips.length,
-    segment: currentSeg() ? { title: currentSeg().title, rules: currentSeg().rules, index: currentSeg().index, roundNo: currentSeg().roundNo, interlude: currentSeg().interlude } : null,
+    segment: currentSeg() ? { title: currentSeg().title, rules: currentSeg().rules, index: currentSeg().index, scene: currentSeg().scene, roundNo: currentSeg().roundNo, interlude: currentSeg().interlude } : null,
     betDeadline: game.betDeadline,
     betTotal: game.betTotal,
     selfie: selfieView(false),
@@ -994,7 +1075,8 @@ function serveFile(req, res, baseDir, rel) {
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) return sendJSON(res, 404, { error: 'Not found' });
     const type = MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
-    const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' };
+    const keep = /[\\/](fonts|media|scenes)[\\/]/.test(filePath); // fonts, sounds and loops don't change mid-game
+    const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': keep ? 'public, max-age=86400' : 'no-cache' };
     const range = req.headers.range;
     if (range) {
       const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
@@ -1145,6 +1227,29 @@ async function handleApi(req, res, url) {
 
   if (route.startsWith('host/') && req.method === 'POST') {
     if (!isHost(req, url)) return sendJSON(res, 403, { error: 'Host screen only' });
+    // voiceover requests don't touch the game or its countdown
+    if (route === 'host/vo') {
+      const text = String(body.text || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim();
+      const voice = /^[A-Za-z0-9]{10,40}$/.test(body.voice || '') ? body.voice : config.voVoice;
+      if (!text || text.length > 420) return sendJSON(res, 400, { error: 'Bad voiceover line' });
+      try {
+        const mp3 = await speakLine(text, voice);
+        res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': mp3.length, 'Cache-Control': 'no-store' });
+        return res.end(mp3);
+      } catch (e) { console.error('Voiceover failed:', e.message); return sendJSON(res, 502, { error: e.message }); }
+    }
+    if (route === 'host/voices') {
+      try { return sendJSON(res, 200, { voices: await listVoices(), current: config.voVoice }); } catch (e) { return sendJSON(res, 502, { error: e.message }); }
+    }
+    if (route === 'host/script') { // every line that's known before the night, for the "Prepare voiceover" button
+      loadClips();
+      return sendJSON(res, 200, { lines: Lines.script(clips, segments) });
+    }
+    if (route === 'host/extend') {
+      const secs = Math.min(25, Math.max(0, Number(body.seconds) || 0));
+      if (extendAuto(Date.now() + secs * 1000, String(body.phase || ''))) broadcast();
+      return sendJSON(res, 200, { ok: true });
+    }
     const action = hostActions[route.slice(5)];
     if (!action) return sendJSON(res, 404, { error: 'Unknown action' });
     const prevAuto = [game.autoAt, game.autoLabel];

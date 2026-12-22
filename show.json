@@ -1,60 +1,87 @@
 {
+  "name": "Game One",
   "segments": [
     {
       "type": "quickfire",
       "title": "Quick Fire",
+      "skip": 0,
       "take": 5,
       "rules": [
         "You see the subject, you bet, then the question drops",
-        "Max 20 chips a question",
+        "20 chips max on each question",
         "15 seconds to answer, tap and you're locked"
-      ]
+      ],
+      "vo": "Round one. Quick Fire! You get the subject, you place your bet, and only then do you see the question. Fifteen seconds to answer. No take-backs."
     },
     {
       "type": "blackjack",
-      "title": "Fast Blackjack"
+      "title": "Fast Blackjack",
+      "vo": "Time for a quick hand. Fast Blackjack. It's all of you against the dealer."
     },
     {
       "type": "clips",
       "title": "What Happens Next",
-      "round": "What Happens Next",
-      "exclude": [
-        "TEST-00"
+      "ids": [
+        "WHN-03",
+        "WHN-137",
+        "WHN-04",
+        "WHN-06",
+        "WHN-116",
+        "WHN-05",
+        "WHN-07",
+        "WHN-02",
+        "WHN-139",
+        "WHN-01"
       ],
       "banner": "What happens next?",
       "rules": [
         "The clip freezes right before it all goes off",
         "Bet on what happens next",
         "The fewer of you who call it, the more it pays"
-      ]
+      ],
+      "vo": "Round two. What Happens Next! The clip freezes right before it all goes off, and you bet on how it ends. The fewer of you who call it, the more it pays."
     },
     {
       "type": "blackjack",
-      "title": "Fast Blackjack"
+      "title": "Fast Blackjack",
+      "vo": "Right, cards out. Fast Blackjack. Try and beat the dealer for once."
     },
     {
       "type": "clips",
       "title": "Make It or Fail",
-      "round": "Make It or Fail",
+      "ids": [
+        "MIF-107",
+        "MIF-01",
+        "MIF-124",
+        "MIF-126",
+        "MIF-116",
+        "MIF-106",
+        "MIF-136",
+        "MIF-02"
+      ],
       "banner": "Make it or fail?",
       "rules": [
         "Do they make it, or do they stack it?",
         "Two options, so back yourself"
-      ]
+      ],
+      "vo": "Round three. Make It or Fail! Someone's about to try something. Do they pull it off, or do they stack it? Two options. Back yourself."
     },
     {
       "type": "blackjack",
-      "title": "Fast Blackjack"
+      "title": "Fast Blackjack",
+      "vo": "One more hand. Fast Blackjack. The dealer's feeling lucky."
     },
     {
       "type": "selfie",
       "title": "Selfie",
+      "file": "selfies.json",
       "rules": [
         "Your phone opens the camera",
         "Do the prompt. Commit to it.",
         "Claude picks a winner and its word is final",
-        "Winner gets 25 chips from the bank"
-      ]
+        "The winner gets 25 chips from the bank"
+      ],
+      "vo": "Round four. Selfie! Your phone's about to open its camera. Do whatever it tells you. Claude picks the winner, and Claude cannot be bribed."
     }
   ]
 }

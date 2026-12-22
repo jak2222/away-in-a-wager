@@ -11,10 +11,10 @@ There are three pieces:
 ## On the night (cloud version)
 
 1. On the laptop, open `https://<your-render-address>/host` and enter the dealer password.
-2. Click **Load clips folder** and pick the folder of videos on the laptop. They play straight off the disk, so nothing gets uploaded.
+2. Click **Load clips folder** and pick the folder of videos on the laptop. They play straight off the disk, so nothing gets uploaded. Chrome and Edge remember the folder, so after a refresh it loads itself or takes one tap. The YouTube clips need nothing doing, just the internet.
 3. Put the browser on the telly and press **F** for full screen.
 4. Everyone scans the QR code. It works on Wi-Fi or mobile data.
-5. Press **Space** for each next step, or click the gold button. **S** opens the dealer settings.
+5. Press **Space** for each next step, or click the gold button. **S** opens the dealer settings, **H** holds a countdown, **M** mutes. The buttons fade when the mouse is still.
 
 Open the host screen a couple of minutes before people arrive. Render's free plan naps after 15 minutes without traffic and takes about a minute to wake up. Once the host screen is open, it pings the server every minute to keep it awake.
 
@@ -45,10 +45,10 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 
 ## The running order
 
-`show.json` lists the rounds in the order they're played. Each round gets a title card, and the dealer settings (**S**) have a **Play round** button for every one, so any round can be tested on its own.
+`show.json` is Game One and `show-2.json` is Game Two, a second night's worth of clips, questions and prompts. Switch between them in the dealer settings. Each file lists the rounds in the order they're played, and `vo` is what the voiceover says over the title card. Each round gets a title card, and the dealer settings (**S**) have a **Play round** button for every one, so any round can be tested on its own.
 
 - **Quick Fire** (`quickfire.json`): the subject shows, everyone bets blind (max 20 chips), then the question drops with 15 seconds to tap an answer. It runs itself from question to question. `take` sets how many questions get played.
-- **Clip rounds** (`clips.json`): What Happens Next and Make It or Fail pull their clips by `round` name. `banner` is the line on screen when the clip freezes.
+- **Clip rounds** (`clips.json`): `ids` picks the clips and their order, or leave it out to pull every clip with that `round` name. `banner` is the line on screen when the clip freezes.
 - **Fast Blackjack** (`"type": "blackjack"`): a quick hand between rounds. Everyone bets (max 25) or sits out, plays hit, stand or double on their phone, then the dealer draws to 17 on the telly. Blackjack pays 3 to 2. It isn't numbered as a round, and `hands` sets how many hands it plays.
 - **Selfie** (`selfies.json`): the phone opens its camera, everyone sends a photo, Claude picks a winner and roasts the rest, and the bank pays the winner 25 chips. Each prompt has a `brief` telling Claude what to reward. The photos only live in the server's memory, get sent to Claude for judging, and are deleted as soon as the prompt's over. With no API key, the dealer taps the winning photo.
 
@@ -58,9 +58,18 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
   - For buttons, use `"type": "choice"` with `options` and `answer` (0 = A).
   - For typed answers, use `"type": "open"` with `answerText` and a `judging` guide.
 - Name each video after its `file` entry, for example `WHN-01.mp4`, and keep them all in one folder on the laptop.
+- **YouTube clips** have a `yt` id instead of a `file`, plus `aspect` (width ÷ height) and `credit`. They play in YouTube's own player. If one's been taken down, the game skips it.
 - **TEST-00** is a made-up test clip that ships with the game.
 - **Getting the videos:** double-click **DOWNLOAD-CLIPS.bat** on a Windows PC. It grabs every clip on `clips-to-download.csv` into the `clips` folder, already named right. The list comes fresh from this repo each run, and clips you already have are skipped. The first run fetches yt-dlp and ffmpeg into a `tools` folder next to it, so nothing gets installed on the PC.
 - `config.json` holds the starting chips, ante, multiplier cap, bet timer and buy-in.
+
+## Voiceover, sound and backgrounds
+
+- **Voiceover:** set `ELEVENLABS_API_KEY` on the server and a voice reads the rounds, captions, options, questions and answers. Pick the voice in dealer settings, then press **Record** to get every known line ready before the night. Lines are kept in that laptop's browser, so each one's only paid for once. A full game is about 5,000 characters. `voMaxChars` in `config.json` caps what one server run can spend. The key never reaches the browser. The words live in `public/lines.js` and in each show file.
+- **No key?** Dealer settings can use the laptop's own voice instead, or nobody.
+- **Sound effects and music** are in `public/media`. The tunes are Deck the Halls and God Rest Ye Merry Gentlemen, both out of copyright, arranged for this game.
+- **Backgrounds** are drawn live (`public/scenes.js`). To use a real looping video instead, drop it in `public/scenes` with the name in that folder's README.
+- **Fonts:** Shrikhand and Bricolage Grotesque, both under the SIL Open Font License 1.1.
 
 ## Deploying to Render
 

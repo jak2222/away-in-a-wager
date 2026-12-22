@@ -1,0 +1,53 @@
+/* Away in a Wager — what the voiceover says.
+   Shared by the server (to prepare lines before the night) and the host screen (to say them). */
+'use strict';
+(function (root) {
+  const L = 'ABCDEF';
+  const pick = (list, seed) => { let n = 0; for (const c of String(seed)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return list[n % list.length]; };
+  const tidy = (s) => String(s || '').replace(/[“”]/g, '"').replace(/[‘’]/g, '\'').replace(/…/g, '...').replace(/\s+/g, ' ').trim();
+  const stop = (s) => { const t = tidy(s); return /[.!?]$/.test(t) ? t : t + '.'; };
+
+  const NO_MORE = ['No more bets!', 'That\'s it. No more bets!', 'Hands off your chips. No more bets.'];
+  const OPEN = ['Your guess, please. Be specific.', 'Type it in, and be specific.', 'Bets are open. Tell me exactly what happens.'];
+  const BANK = ['Nobody saw that coming. The bank says thank you very much.', 'Not one of you. The bank takes the lot.', 'Nobody called it. Straight to the bank.'];
+  const EASY = ['Everybody got it. Too easy.', 'All of you? Fine. Half your stake back on top.', 'Everyone called it, so don\'t spend it all at once.'];
+
+  const lines = {
+    round: (seg) => tidy(seg.vo || `${seg.interlude ? '' : 'Next round. '}${seg.title}!`),
+    clipIntro: (c) => stop(c.caption),
+    clipBets: (c) => c.type === 'choice' && c.options.length > 2
+      ? tidy('Is it... ' + c.options.map((o, i) => `${L[i]}, ${tidy(o).replace(/[.!?]$/, '')}`).join('... ') + '?')
+      : c.type === 'choice' ? tidy(`${c.options.map((o, i) => `${L[i]}, ${tidy(o).replace(/[.!?]$/, '')}`).join('... or ')}?`) : pick(OPEN, c.id),
+    noMore: (c) => pick(NO_MORE, c.id),
+    clipAnswer: (c) => c.type === 'choice' ? `It's ${L[c.answer]}. ${stop(c.options[c.answer])}` : stop(c.answerText),
+    subject: (q) => `The subject is... ${stop(q.category)}`,
+    question: (q) => tidy(q.question),
+    quizAnswer: (q) => `It's ${L[q.answer]}. ${stop(q.options[q.answer])}`,
+    fact: (q) => (q.fact ? stop(q.fact) : ''),
+    prompt: (s) => `Your prompt. ${stop(s.prompt)}`,
+    cameras: () => 'Cameras out. Commit to the bit.',
+    faces: () => 'Claude is studying your faces.',
+    winnerIs: () => 'And the winner is...',
+    bjBets: () => 'Place your bets.',
+    bank: (id) => pick(BANK, id),
+    easy: (id) => pick(EASY, id),
+    dealerBust: () => 'The dealer\'s bust! Everybody still in gets paid.',
+    house: () => 'The house wins. It always does.',
+    lobby: () => 'Good evening, and welcome to Away in a Wager. Phones out, scan the code, take a seat.',
+    finale: () => 'That\'s it. Hands off the chips. Let\'s see who\'s won.',
+  };
+
+  // everything that can be recorded before anyone's sat down
+  function script(items, segments) {
+    const out = [lines.lobby(), lines.finale(), lines.cameras(), lines.faces(), lines.winnerIs(), lines.bjBets(), lines.dealerBust(), lines.house(), ...BANK, ...EASY];
+    for (const s of segments) out.push(lines.round(s));
+    for (const c of items) {
+      if (c.kind === 'clip') out.push(lines.clipIntro(c), lines.clipBets(c), lines.noMore(c), lines.clipAnswer(c));
+      else if (c.kind === 'quiz') out.push(lines.subject(c), lines.question(c), lines.quizAnswer(c), lines.fact(c));
+      else if (c.kind === 'selfie') out.push(lines.prompt(c));
+    }
+    return [...new Set(out.filter(Boolean))];
+  }
+  const api = Object.assign({ script }, lines);
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Lines = api;
+})(typeof window !== 'undefined' ? window : this);

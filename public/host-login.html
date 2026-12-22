@@ -3,27 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Away in a Wager — Dealer</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,800;1,600&family=DM+Sans:wght@400;700&display=swap" rel="stylesheet">
+<title>Away in a Wager dealer</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: 'DM Sans', system-ui, sans-serif; color: #f6efe0;
-    background: radial-gradient(ellipse 120% 90% at 50% 35%, #0f4a37, #072a1f 60%, #04170f); }
-  form { width: min(380px, 88vw); background: rgba(4,23,15,.72); border: 1px solid rgba(233,196,106,.28); border-radius: 20px; padding: 32px; }
-  h1 { font-family: 'Playfair Display', Georgia, serif; color: #e9c46a; margin: 0 0 6px; font-size: 34px; }
-  h1 em { color: #f6efe0; }
-  p { color: #a9bfb3; margin: 0 0 20px; }
-  input { width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; color: #f6efe0; background: rgba(0,0,0,.35); border: 1px solid rgba(233,196,106,.28); border-radius: 12px; padding: 14px; outline: none; }
-  input:focus { border-color: #e9c46a; }
-  button { margin-top: 14px; width: 100%; font: inherit; font-weight: 700; font-size: 18px; padding: 14px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #f6dc94, #e9c46a); color: #1b1307; cursor: pointer; }
-  .err { color: #ff5a6e; min-height: 1.3em; margin-top: 10px; }
-  a { color: #a9bfb3; }
+  @font-face { font-family: Shrikhand; src: url(/static/fonts/shrikhand.woff2) format('woff2'); }
+  @font-face { font-family: Bricolage; src: url(/static/fonts/bricolage.woff2) format('woff2'); font-weight: 200 800; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: Bricolage, system-ui, sans-serif; color: #1c1210; background: repeating-linear-gradient(90deg, #4d0615 0, #b9132f 34px, #d32a45 46px, #a50e29 62px, #4d0615 96px); }
+  form { width: min(400px, 88vw); background: #fffaf0; border-radius: 20px; padding: 32px; box-shadow: 0 0 0 12px #3a0a12, 0 0 0 15px #ffd77a, 0 30px 80px rgba(0,0,0,.6); }
+  h1 { font-family: Shrikhand, Georgia, serif; font-weight: 400; color: #a80f2b; margin: 0 0 8px; font-size: 38px; line-height: 1; }
+  p { color: #6b5648; margin: 0 0 20px; }
+  input { width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; color: #1c1210; background: #fff; border: 2px solid #d9c7a6; border-radius: 12px; padding: 14px; outline: none; } input:focus { border-color: #a80f2b; }
+  button { margin-top: 14px; width: 100%; font: inherit; font-weight: 700; font-size: 18px; padding: 14px; border: 0; border-radius: 12px; background: #ffd77a; color: #1c1210; cursor: pointer; box-shadow: 0 5px 0 #b9862c; }
+  .err { color: #b3122e; min-height: 1.3em; margin-top: 12px; } a { color: #a80f2b; }
 </style>
 </head>
 <body>
 <form id="f">
-  <h1>Away in a <em>Wager</em></h1>
+  <h1>Away in a Wager</h1>
   <p>Dealer's entrance. Playing instead? <a href="/play">Take a seat here</a>.</p>
   <input id="pw" type="password" placeholder="Dealer password" autocomplete="current-password" autofocus>
   <button type="submit">Open the casino</button>
