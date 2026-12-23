@@ -50,6 +50,7 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 - **Quick Fire** (`quickfire.json`): the subject shows, everyone bets blind (max 20 chips), then the question drops with 15 seconds to tap an answer. It runs itself from question to question. `take` sets how many questions get played.
 - **Clip rounds** (`clips.json`): `ids` picks the clips and their order, or leave it out to pull every clip with that `round` name. `banner` is the line on screen when the clip freezes.
 - **Fast Blackjack** (`"type": "blackjack"`): a quick hand between rounds. Everyone bets (max 25) or sits out, plays hit, stand or double on their phone, then the dealer draws to 17 on the telly. Blackjack pays 3 to 2. It isn't numbered as a round, and `hands` sets how many hands it plays.
+- **The Race** (`"type": "race"`): everyone backs a horse, one owner each, first come first served. The finishing order's drawn at the prices shown, so a 2/1 shot really does win about three times as often as an 8/1. A winner pays its odds, second place gets the stake back, and anyone too slow to pick gets a spare horse at the minimum. `runners` holds the names, `odds` and `form` lines, and `raceBetCap` in `config.json` is the most anyone can put on.
 - **Selfie** (`selfies.json`): the phone opens its camera, everyone sends a photo, Claude picks a winner and roasts the rest, and the bank pays the winner 25 chips. Each prompt has a `brief` telling Claude what to reward. The photos only live in the server's memory, get sent to Claude for judging, and are deleted as soon as the prompt's over. With no API key, the dealer taps the winning photo.
 
 ## Clips
@@ -67,7 +68,7 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 
 - **Voiceover:** set `ELEVENLABS_API_KEY` on the server and a voice reads the rounds, captions, options, questions and answers. Pick the voice in dealer settings, then press **Record** to get every known line ready before the night. Lines are kept in that laptop's browser, so each one's only paid for once. A full game is about 5,000 characters. `voMaxChars` in `config.json` caps what one server run can spend. The key never reaches the browser. The words live in `public/lines.js` and in each show file.
 - **No key?** Dealer settings can use the laptop's own voice instead, or nobody.
-- **Sound effects and music** are in `public/media`. The tunes are Deck the Halls and God Rest Ye Merry Gentlemen, both out of copyright, arranged for this game.
+- **Sound effects and music** are in `public/media`. The tunes are Deck the Halls, God Rest Ye Merry Gentlemen and the William Tell gallop, all out of copyright, arranged for this game.
 - **Backgrounds** are drawn live (`public/scenes.js`). To use a real looping video instead, drop it in `public/scenes` with the name in that folder's README.
 - **Fonts:** Shrikhand and Bricolage Grotesque, both under the SIL Open Font License 1.1.
 

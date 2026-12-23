@@ -5,7 +5,7 @@
       "type": "quickfire",
       "title": "Quick Fire",
       "skip": 5,
-      "take": 5,
+      "take": 3,
       "rules": [
         "You see the subject, you bet, then the question drops",
         "20 chips max on each question",
@@ -14,24 +14,13 @@
       "vo": "Round one. Quick Fire! You get the subject, you place your bet, and only then do you see the question. Fifteen seconds to answer. No take-backs."
     },
     {
-      "type": "blackjack",
-      "title": "Fast Blackjack",
-      "vo": "Time for a quick hand. Fast Blackjack. It's all of you against the dealer."
-    },
-    {
       "type": "clips",
       "title": "What Happens Next",
       "ids": [
         "WHN-125",
         "WHN-130",
         "WHN-109",
-        "WHN-143",
-        "WHN-136",
-        "WHN-123",
-        "WHN-148",
-        "WHN-149",
-        "WHN-118",
-        "WHN-154"
+        "WHN-143"
       ],
       "banner": "What happens next?",
       "rules": [
@@ -44,7 +33,50 @@
     {
       "type": "blackjack",
       "title": "Fast Blackjack",
-      "vo": "Right, cards out. Fast Blackjack. Try and beat the dealer for once."
+      "vo": "Time for a quick hand. Fast Blackjack. It's all of you against the dealer."
+    },
+    {
+      "type": "race",
+      "title": "The Race",
+      "race": "Brandy Butter Stakes",
+      "rules": [
+        "Pick a horse before someone else does",
+        "20 chips max. A winner pays its odds",
+        "Second place gets your stake back"
+      ],
+      "runners": [
+        {
+          "name": "Hoof the Halls",
+          "odds": 2,
+          "form": "Quick over a short course"
+        },
+        {
+          "name": "Follow That Star",
+          "odds": 3,
+          "form": "Backed by three wise men"
+        },
+        {
+          "name": "Last Mince Pie",
+          "odds": 4,
+          "form": "Everyone's after it"
+        },
+        {
+          "name": "Regifted Candle",
+          "odds": 5,
+          "form": "On its fourth owner"
+        },
+        {
+          "name": "Cracker Joke",
+          "odds": 6,
+          "form": "Groans at the start"
+        },
+        {
+          "name": "Dad's Asleep",
+          "odds": 8,
+          "form": "Usually gone by the King's speech"
+        }
+      ],
+      "vo": "Round three. The Race! It's the Brandy Butter Stakes. One race. Pick your horse before somebody else does. The longer the odds, the bigger the payday."
     },
     {
       "type": "clips",
@@ -53,7 +85,54 @@
         "MIF-140",
         "MIF-108",
         "MIF-129",
-        "MIF-119",
+        "MIF-119"
+      ],
+      "banner": "Make it or fail?",
+      "rules": [
+        "Do they make it, or do they stack it?",
+        "Two options, so back yourself"
+      ],
+      "vo": "Round four. Make It or Fail! Someone's about to try something. Do they pull it off, or do they stack it? Two options. Back yourself."
+    },
+    {
+      "type": "selfie",
+      "title": "Selfie",
+      "file": "selfies-2.json",
+      "skip": 0,
+      "take": 1,
+      "rules": [
+        "Your phone opens the camera",
+        "Do the prompt. Commit to it.",
+        "Claude picks a winner and its word is final",
+        "The winner gets 25 chips from the bank"
+      ],
+      "vo": "Round five. Selfie! Your phone's about to open its camera. Do whatever it tells you. Claude picks the winner, and Claude cannot be bribed."
+    },
+    {
+      "type": "clips",
+      "title": "What Happens Next",
+      "ids": [
+        "WHN-136",
+        "WHN-123",
+        "WHN-148"
+      ],
+      "banner": "What happens next?",
+      "rules": [
+        "The clip freezes right before it all goes off",
+        "Bet on what happens next",
+        "The fewer of you who call it, the more it pays"
+      ],
+      "vo": "Round six. What Happens Next is back, and the clips haven't got any more sensible."
+    },
+    {
+      "type": "blackjack",
+      "title": "Fast Blackjack",
+      "vo": "Right, cards out. Fast Blackjack. Try and beat the dealer for once."
+    },
+    {
+      "type": "clips",
+      "title": "Make It or Fail",
+      "ids": [
         "MIF-127",
         "MIF-109",
         "MIF-128",
@@ -64,24 +143,37 @@
         "Do they make it, or do they stack it?",
         "Two options, so back yourself"
       ],
-      "vo": "Round three. Make It or Fail! Someone's about to try something. Do they pull it off, or do they stack it? Two options. Back yourself."
-    },
-    {
-      "type": "blackjack",
-      "title": "Fast Blackjack",
-      "vo": "One more hand. Fast Blackjack. The dealer's feeling lucky."
+      "vo": "Round seven. Make It or Fail. More brave people. More bad ideas."
     },
     {
       "type": "selfie",
       "title": "Selfie",
       "file": "selfies-2.json",
+      "skip": 1,
+      "take": 1,
       "rules": [
         "Your phone opens the camera",
         "Do the prompt. Commit to it.",
         "Claude picks a winner and its word is final",
         "The winner gets 25 chips from the bank"
       ],
-      "vo": "Round four. Selfie! Your phone's about to open its camera. Do whatever it tells you. Claude picks the winner, and Claude cannot be bribed."
+      "vo": "Round eight. Selfie! You know how this works. Faces on."
+    },
+    {
+      "type": "clips",
+      "title": "What Happens Next",
+      "ids": [
+        "WHN-149",
+        "WHN-118",
+        "WHN-154"
+      ],
+      "banner": "What happens next?",
+      "rules": [
+        "The clip freezes right before it all goes off",
+        "Bet on what happens next",
+        "The fewer of you who call it, the more it pays"
+      ],
+      "vo": "Round nine. One last What Happens Next. If you've been saving your chips, this is what you were saving them for."
     }
   ]
 }

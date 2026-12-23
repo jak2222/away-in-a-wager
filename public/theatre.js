@@ -53,10 +53,17 @@ const Theatre = (() => {
   };
   const WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 
+  // the race's emblem is one of the runners, flat out
+  function gallop(opts = {}, cls = 'emblem e-race') {
+    const c = h('canvas', { width: 520, height: 360 }); const g = c.getContext('2d'); const box = h('div', { class: cls }, c); let was = 0;
+    (function go(t) { if (was && !box.isConnected) return; if (box.isConnected) was = 1; else if (t > 4000 && !was) { /* waiting to go on screen */ } g.clearRect(0, 0, 520, 360); g.save(); g.translate(268, 338); g.scale(2.55, 2.55); RaceView.horse(g, Object.assign({ phase: (performance.now() / (opts.run === false ? 1e9 : 430)) % 1, coat: RaceView.COATS[0], silk: '#d61f3c', num: 1, t: performance.now() / 1000 }, opts)); g.restore(); requestAnimationFrame(go); })(0);
+    return box;
+  }
+
   function roundCard(seg) {
     return h('div', { class: `sign${seg.interlude ? ' small' : ''}`, 'data-scene': seg.scene },
       bulbs(seg.interlude ? 21 : 27, seg.interlude ? 7 : 11),
-      svg(EMBLEM[seg.scene] || EMBLEM.cinema, `emblem e-${seg.scene}`),
+      seg.scene === 'race' ? gallop({ coat: RaceView.COATS[2], num: 7 }) : svg(EMBLEM[seg.scene] || EMBLEM.cinema, `emblem e-${seg.scene}`),
       h('div', { class: 'sign-no' }, seg.interlude ? 'Quick hand' : `Round ${WORDS[(seg.roundNo || 1) - 1] || seg.roundNo}`),
       h('div', { class: 'sign-title', style: `--n:${Math.max(7, seg.title.length)}` }, letters(seg.title)),
       seg.rules && seg.rules.length ? h('ol', { class: 'sign-rules' }, seg.rules.map((r, i) => h('li', { style: `animation-delay:${1.5 + i * 0.9}s` }, r))) : null);
@@ -106,5 +113,5 @@ const Theatre = (() => {
       an.onfinish = () => c.remove();
     }
   }
-  return { bulbs, letters, roundCard, wipe, confetti, flyChips, EMBLEM, get covering() { return covering; }, get busy() { return busy; } };
+  return { bulbs, letters, roundCard, gallop, wipe, confetti, flyChips, EMBLEM, get covering() { return covering; }, get busy() { return busy; } };
 })();

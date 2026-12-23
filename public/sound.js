@@ -1,12 +1,12 @@
 /* Away in a Wager — sound effects, music and the voiceover. */
 'use strict';
 const Sound = (() => {
-  const FX = ['chip', 'join', 'chips_pay', 'chips_lose', 'card', 'flip', 'wipe', 'curtain', 'sting', 'ministing', 'bell', 'closed', 'freeze', 'drumroll', 'right', 'wrong', 'tick', 'tock', 'shutter', 'match', 'bank', 'fanfare'];
+  const FX = ['chip', 'join', 'chips_pay', 'chips_lose', 'card', 'flip', 'wipe', 'curtain', 'sting', 'ministing', 'bell', 'closed', 'freeze', 'drumroll', 'right', 'wrong', 'tick', 'tock', 'shutter', 'match', 'bank', 'fanfare', 'bugle'];
   const MUSIC = { lobby: { file: 'music_lobby', loop: 60.0, vol: 0.55 }, bed: { file: 'music_bed', loop: 45.6, vol: 0.42 } };
   const saved = (() => { try { return JSON.parse(localStorage.getItem('aiaw-sound') || '{}'); } catch (e) { return {}; } })();
   const vol = Object.assign({ fx: 0.8, music: 0.5, voice: 1, clips: 1, muted: false }, saved);
   const buffers = {}; const loading = {};
-  let ctx = null, busFx, busMusic, busVoice, duck, hold, master;
+  let ctx = null, busFx, busMusic, busVoice, busShow, duck, hold, master;
   let tune = null, tuneGain = null, tuneTimer = 0, tuneNext = 0, wanted = null;
 
   function init() {
@@ -14,14 +14,14 @@ const Sound = (() => {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
     ctx = new AC();
     master = ctx.createDynamicsCompressor(); master.threshold.value = -8; master.ratio.value = 6; master.connect(ctx.destination);
-    busFx = ctx.createGain(); busMusic = ctx.createGain(); busVoice = ctx.createGain(); duck = ctx.createGain(); hold = ctx.createGain();
+    busFx = ctx.createGain(); busMusic = ctx.createGain(); busVoice = ctx.createGain(); duck = ctx.createGain(); hold = ctx.createGain(); busShow = ctx.createGain(); busShow.connect(duck);
     busFx.connect(master); busMusic.connect(hold); hold.connect(duck); duck.connect(master); busVoice.connect(master);
     levels();
     return ctx;
   }
   function levels() {
     if (!ctx) return; const m = vol.muted ? 0 : 1; const t = ctx.currentTime;
-    busFx.gain.setTargetAtTime(vol.fx * m, t, 0.05); busMusic.gain.setTargetAtTime(vol.music * m, t, 0.1); busVoice.gain.setTargetAtTime(vol.voice * m, t, 0.05);
+    busFx.gain.setTargetAtTime(vol.fx * m, t, 0.05); busMusic.gain.setTargetAtTime(vol.music * m, t, 0.1); busShow.gain.setTargetAtTime(Math.min(1, vol.music * 1.3) * m, t, 0.05); busVoice.gain.setTargetAtTime(vol.voice * m, t, 0.05);
   }
   const persist = () => { try { localStorage.setItem('aiaw-sound', JSON.stringify(vol)); } catch (e) { /* storage off */ } };
   function load(name) {
@@ -39,6 +39,13 @@ const Sound = (() => {
     const s = ctx.createBufferSource(); const g = ctx.createGain(); s.buffer = b; s.playbackRate.value = rate; g.gain.value = v;
     s.connect(g).connect(busFx); s.start(ctx.currentTime + when); if (stop) s.stop(ctx.currentTime + when + stop);
     return s;
+  }
+
+  // one-off pieces that have to land on the beat of something on screen: starts part way in if we're late
+  function cue(name, { bus = 'show', v = 1, late = 0 } = {}) {
+    let src = null, dead = false; const g = init() ? ctx.createGain() : null; if (!g) return { stop() {} }; g.gain.value = v; g.connect(bus === 'fx' ? busFx : busShow); const asked = ctx.currentTime;
+    load(name).then((b) => { const from = late + (ctx.currentTime - asked); if (!b || dead || ctx.state !== 'running' || from > b.duration - 0.2) return; src = ctx.createBufferSource(); src.buffer = b; src.connect(g); src.start(0, Math.max(0, from)); });
+    return { stop(fade = 0.5) { dead = true; if (!src) return; g.gain.setTargetAtTime(0, ctx.currentTime, fade / 3); setTimeout(() => { try { src.stop(); } catch (e) { /* over already */ } }, fade * 1000 + 200); } };
   }
 
   // ---- music: each loop has a reverb tail, so the next pass starts on the bar while the last one rings out
@@ -69,7 +76,7 @@ const Sound = (() => {
   const voice = { mode: 'auto', id: null, available: false, key: '', onError: null, onLength: null };
   try { Object.assign(voice, JSON.parse(localStorage.getItem('aiaw-voice') || '{}')); } catch (e) { /* fresh start */ }
   const saveVoice = () => { try { localStorage.setItem('aiaw-voice', JSON.stringify({ mode: voice.mode, id: voice.id })); } catch (e) { /* storage off */ } };
-  const voBuf = {}; let speaking = null, sayToken = 0, failedAt = 0;
+  const voBuf = {}; let speaking = null, talking = false, sayToken = 0, failedAt = 0;
   const mode = () => (voice.mode === 'auto' ? (voice.available ? 'eleven' : 'off') : voice.mode === 'eleven' && !voice.available ? 'off' : voice.mode);
   async function fetchLine(text) {
     const id = `${voice.id || 'default'}|${text}`; if (voBuf[id]) return voBuf[id];
@@ -87,7 +94,7 @@ const Sound = (() => {
     voBuf[id] = await ctx.decodeAudioData(data); return voBuf[id];
   }
   function hush() {
-    sayToken++;
+    sayToken++; talking = false;
     if (speaking) { try { speaking.stop(); } catch (e) { /* already done */ } speaking = null; }
     if (window.speechSynthesis && speechSynthesis.speaking) speechSynthesis.cancel();
     duckTo(1, 0.3);
@@ -101,7 +108,7 @@ const Sound = (() => {
     const lines = (Array.isArray(text) ? text : [text]).filter(Boolean); const how = mode();
     if (!lines.length || how === 'off' || vol.muted || !vol.voice) return false;
     if (how === 'eleven' && Date.now() - failedAt < 20000) return false; // it just fell over: don't hammer it mid-show
-    hush(); const token = sayToken;
+    hush(); talking = true; const token = sayToken; setTimeout(() => { if (token === sayToken) talking = false; }, 25000);
     if (opts.delay) await new Promise(r => setTimeout(r, opts.delay));
     if (token !== sayToken) return false;
     if (how === 'laptop') {
@@ -112,7 +119,7 @@ const Sound = (() => {
         if (token !== sayToken) return false;
         await new Promise((res) => { const u = new SpeechSynthesisUtterance(l); const v = laptopVoice(); if (v) u.voice = v; u.lang = 'en-GB'; u.rate = 1.04; u.volume = Math.min(1, vol.voice); u.onend = u.onerror = res; speechSynthesis.speak(u); setTimeout(res, 20000); });
       }
-      if (token === sayToken) duckTo(1, 0.4);
+      if (token === sayToken) { talking = false; duckTo(1, 0.4); }
       return true;
     }
     try {
@@ -125,18 +132,19 @@ const Sound = (() => {
         await new Promise((res) => { const s = ctx.createBufferSource(); s.buffer = b; s.connect(busVoice); s.onended = res; speaking = s; s.start(); setTimeout(res, b.duration * 1000 + 600); });
         await new Promise(r => setTimeout(r, 140));
       }
-      if (token === sayToken) { speaking = null; duckTo(1, 0.4); }
+      if (token === sayToken) { speaking = null; talking = false; duckTo(1, 0.4); }
       return true;
     } catch (e) {
-      failedAt = Date.now(); duckTo(1, 0.3); if (voice.onError) voice.onError(e.message); return false;
+      failedAt = Date.now(); talking = false; duckTo(1, 0.3); if (voice.onError) voice.onError(e.message); return false;
     }
   }
   return {
-    play, music, say, hush, load, unlock, vol, voice, mode,
+    play, cue, music, say, hush, load, unlock, vol, voice, mode,
     prepare: (text) => fetchLine(text), // record a line ahead of time
     set(k, v) { vol[k] = v; levels(); persist(); if (k === 'muted' && v) hush(); },
     setVoice(k, v) { voice[k] = v; saveVoice(); if (k === 'mode' && v === 'off') hush(); },
     get ready() { return !!ctx && ctx.state === 'running'; },
     get tune() { return tune; },
+    get talking() { return talking; },
   };
 })();

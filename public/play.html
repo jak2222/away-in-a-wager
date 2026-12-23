@@ -15,6 +15,7 @@
     --show: Shrikhand, Georgia, serif; --ui: Bricolage, system-ui, -apple-system, 'Segoe UI', sans-serif; }
   body[data-scene=fire] { --top: #7a2210; --low: #1b0508; } body[data-scene=cinema] { --top: #7c0d24; --low: #18040b; } body[data-scene=aurora] { --top: #115a63; --low: #050f20; }
   body[data-scene=booth] { --top: #8e1a3a; --low: #1e0410; } body[data-scene=felt] { --top: #14704b; --low: #04180f; } body[data-scene=velvet] { --top: #8c0f28; --low: #1a040a; }
+  body[data-scene=race] { --top: #6b3a86; --low: #140d2e; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; min-height: 100%; }
   body { font-family: var(--ui); color: var(--paper); font-size: 17px; line-height: 1.4; background: linear-gradient(var(--top), var(--low) 85vh) fixed var(--low); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); -webkit-user-select: none; user-select: none; min-height: 100vh; }
@@ -62,6 +63,8 @@
   .bj-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .bj-btns .btn:last-child:nth-child(3) { grid-column: 1 / -1; }
   .snap .subject { font-size: 26px; margin: 0 0 4px; } .cam-stage { margin-top: 10px; } .cam-wrap { position: relative; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 3 / 4; max-height: 56vh; margin: 0 auto; } .cam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; } .cam-hint { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 10px 10px; font-weight: 700; font-size: 17px; background: linear-gradient(transparent, rgba(0,0,0,.75)); }
   .shutter { display: block; margin: 16px auto 0; width: 78px; height: 78px; border-radius: 50%; border: 6px solid var(--paper); background: #d61f3c; box-shadow: 0 0 0 4px rgba(0,0,0,.4); } .shutter:active { transform: scale(.92); }
+  .horse .hn { flex: 1; min-width: 0; } .horse small { display: block; font-weight: 400; font-size: 14px; color: var(--soft); margin-top: 2px; } .horse.sel small { color: #6b5648; } .horse { padding: 7px 12px 7px 9px; font-size: 17px; } .horse .L { width: 32px; height: 32px; } .horse:not(.sel):not(:disabled) small { display: none; } .opts:has(.horse) { gap: 7px; } .horse .price { font-family: var(--show); font-weight: 400; font-size: 24px; color: var(--bulb); } .horse.sel .price { color: var(--velvet); }
+  .steed { display: block; width: 88%; margin: 0 auto; } .racepos { font-family: var(--show); font-size: 58px; line-height: 1.1; } .racepos.first { color: var(--bulb); } .racepos.bump { animation: thud .35s cubic-bezier(.2,1.5,.35,1) both; }
   .linkish { font: inherit; font-size: 15px; color: var(--soft); background: none; border: 0; text-decoration: underline; padding: 4px; }
   .locked-badge { display: inline-block; background: var(--mint); color: #062218; padding: 5px 14px; border-radius: 9px; font-weight: 800; font-size: 16px; margin-bottom: 8px; animation: thud .45s cubic-bezier(.2,1.5,.35,1) both; }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
@@ -74,6 +77,8 @@
 </div>
 <main id="app"></main>
 <div class="conn" id="conn">Reconnecting…</div>
+<script src="/static/race.js"></script>
+<script src="/static/raceview.js"></script>
 <script src="/static/play.js"></script>
 </body>
 </html>

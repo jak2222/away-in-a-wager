@@ -176,7 +176,7 @@ function wipeFor(prev, next) {
   if (next.phase === 'round') return c && c.interlude ? 'cards' : 'curtain';
   if (next.phase === 'finished' || next.phase === 'lobby') return 'curtain';
   if (next.phase === 'intro' && prev.phase !== 'betting') return 'gift';
-  if (prev.phase === 'revealing') return 'gift';
+  if (prev.phase === 'revealing' || (prev.phase === 'racing' && next.phase === 'results')) return 'gift';
   if (next.phase === 'selfie-judging') return 'gift';
   if (next.phase === 'betting' && c && c.kind === 'blackjack') return prev.phase === 'round' ? null : 'cards';
   return null;
@@ -200,20 +200,22 @@ function direct(prev, next, wiped) {
   const V = (t, d = 0) => Sound.say(t, { delay: d + lag });
   if (P === 'round') {
     if (seg.interlude) { Sound.play('ministing', { when: 0.7 }); Sound.play('card', { when: 1.15 }); Sound.play('card', { when: 1.4 }); }
-    else { Sound.play('sting', { when: 0.75, v: 0.9 }); if (seg.scene === 'fire') Sound.play('match', { when: 1.55, v: 0.8 }); if (seg.scene === 'booth') Sound.play('shutter', { when: 1.6 }); }
+    else { if (seg.scene === 'race') { Sound.load('music_race'); Sound.load('race_crowd'); } Sound.play('sting', { when: 0.75, v: 0.9 }); if (seg.scene === 'fire') Sound.play('match', { when: 1.55, v: 0.8 }); if (seg.scene === 'booth') Sound.play('shutter', { when: 1.6 }); }
     return V(Lines.round(seg), seg.interlude ? 500 : 1100);
   }
   if (P === 'intro') return V(c.kind === 'quiz' ? Lines.subject(c) : c.kind === 'selfie' ? Lines.prompt(c) : Lines.clipIntro(c), 150);
   if (P === 'playing' || P === 'revealing') return Sound.hush();
-  if (P === 'betting') { Sound.play('bell', { v: 0.6, when: c.kind === 'clip' ? 0.35 : 0 }); if (c.kind === 'clip') V(Lines.clipBets(c), 900); else if (c.kind === 'blackjack') V(Lines.bjBets(), 300); return; }
+  if (P === 'betting') { Sound.play('bell', { v: 0.6, when: c.kind === 'clip' ? 0.35 : 0 }); if (c.kind === 'clip') V(Lines.clipBets(c), 900); else if (c.kind === 'blackjack') V(Lines.bjBets(), 300); else if (c.kind === 'race') V(Lines.raceBets(c), 500); return; }
   if (P === 'asking') { Sound.play('ministing', { v: 0.6 }); return V(Lines.question(c), 350); }
   if (P === 'closed') { Sound.play('closed', { v: 0.8 }); return c.kind === 'clip' ? V(Lines.noMore(c), 100) : Sound.hush(); }
+  if (P === 'racing') return; // the course runs its own sound, on the race clock
   if (P === 'snapping') { Sound.play('shutter'); return V(Lines.cameras(), 200); }
   if (P === 'selfie-judging') return V(Lines.faces(), 200);
   if (P === 'results' && next.lastResult) {
     const R = next.lastResult; if (R.kind === 'selfie') return; const up = R.rows.some(r => r.delta > 0); const w = lag / 1000;
     Sound.play(up ? 'right' : 'wrong', { when: w, v: 0.8 }); Sound.play(up ? 'chips_pay' : R.rows.some(r => r.delta < 0) ? 'bank' : 'chip', { when: w + 0.55, v: 0.8 });
     setTimeout(() => R.rows.forEach(r => r.delta && Theatre.flyChips(document.querySelector(`.seat[data-pid="${r.pid}"]`), r.delta, colourOf(r.pid), r.delta > 0)), lag);
+    if (R.kind === 'race') { const w1 = R.rows.filter(x => x.delta > 0); if (w1.length) { setTimeout(() => Theatre.confetti(), lag + 200); return V(`${w1.map(x => x.name).join(' and ')} had it! Plus ${w1[0].delta} chips.`, 300); } return V(Lines.raceNobody(), 300); }
     if (R.kind === 'blackjack') return V(/bust/i.test(R.correctText) ? Lines.dealerBust() : R.rows.length && R.rows.every(r => r.delta < 0) ? Lines.house() : null, 300);
     const tail = !R.rows.length ? null : R.right === 0 ? Lines.bank(c.id) : R.wrong === 0 && R.rows.length > 1 ? Lines.easy(c.id) : c.kind === 'quiz' ? Lines.fact(c) : null;
     return V([c.kind === 'quiz' ? Lines.quizAnswer(c) : prev.phase === 'judging' ? null : Lines.clipAnswer(c), tail], 250);
@@ -243,25 +245,26 @@ function show(key, build) { // only rebuild (and re-animate) when it's actually 
 }
 function render() {
   if (!S) return; const clip = S.clip; const P = S.phase;
-  document.body.dataset.phase = P; Scenes.set(sceneFor(S));
+  document.body.dataset.phase = P; const sc = sceneFor(S); if (sc === 'race') document.body.dataset.scene = 'race'; else { if (document.body.dataset.scene === 'race') document.body.dataset.scene = Scenes.name || 'lobby'; Scenes.set(sc); } Course.sync(sc === 'race');
   $('#pot').textContent = '£' + fmt(S.pot);
   const where = $('#where');
   if (P === 'lobby') where.replaceChildren(S.shows.length > 1 ? S.shows[S.show] : 'Doors open'); else if (P === 'finished') where.replaceChildren('Cashing out');
   else where.replaceChildren(clip ? clip.round : '', clip && !clip.interlude && P !== 'round' && clip.of > 1 ? h('span', {}, `${clip.n} of ${clip.of}`) : '');
   renderPodium();
   const frameKey = `${P}|${S.show}|${S.clipIndex}|${srcFor(clip) || ''}`; if (frameKey !== lastFrameKey) { lastFrameKey = frameKey; enterPhase(); }
-  Scenes.pause(document.body.classList.contains('cinema'));
+  Scenes.pause(document.body.classList.contains('cinema') || sc === 'race');
   const bets = clip && clip.kind === 'clip' && (P === 'betting' || P === 'closed');
   if (bets) { content.replaceChildren(); viewKey = ''; renderSide(); } else { side.replaceChildren(); sideKey = ''; renderContent(); }
   renderControls(); if (drawerOpen) renderDrawer();
 }
-new MutationObserver(() => Scenes.pause(document.body.classList.contains('cinema'))).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(() => Scenes.pause(document.body.classList.contains('cinema') || document.body.dataset.scene === 'race')).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 // ---- the players
 const seats = {}; const shown = {};
 function status(p) {
   const P = S.phase; const c = S.clip; const kind = c && c.kind;
   if (P === 'bj-play' || P === 'bj-dealer') { const x = S.bj && S.bj.hands.find(q => q.pid === p.id); return !x ? ['Sitting out'] : x.status === 'playing' ? ['Thinking…'] : [x.status === 'bust' ? 'Bust' : x.status === 'blackjack' ? 'Blackjack!' : `Stands on ${x.total}`, true]; }
+  if (P === 'betting' && kind === 'race' && p.locked) return [`${fmt(p.bet.amount)} on #${p.bet.answer + 1}`, true];
   if (P === 'betting' && p.chips > 0) return p.locked ? [kind === 'blackjack' || kind === 'quiz' ? (p.bet && p.bet.sitout ? 'Sitting out' : `In for ${fmt(p.bet.amount)}`) : 'Locked in', true] : ['Thinking…'];
   if (P === 'asking') return p.answered ? ['Answered', true] : p.bet ? [`${fmt(p.bet.amount)} riding on it`] : ['Sitting out'];
   if (P === 'snapping') return p.snapped ? ['Photo in', true] : ['Posing…'];
@@ -353,6 +356,7 @@ function renderContent() {
   if (P === 'leaderboard') return chipCount(c, at);
   if (P === 'finished') return finale(at);
   if (kind === 'blackjack') return show(`bj|${S.clipIndex}|${P === 'betting' ? 'bet' : 'table'}`, () => blackjack(c));
+  if (kind === 'race') return raceScreens(c, P, at);
   if (kind === 'quiz') return quiz(c, P, at);
   if (kind === 'selfie') return selfie(c, P, at);
   if (P === 'intro') return show(`clip|${S.clipIndex}`, () => clipCard(c, false));
@@ -457,6 +461,50 @@ function blackjack(c) {
       return h('div', { class: `box${x.status === 'playing' ? ' live' : ''}${x.delta > 0 ? ' won' : x.delta < 0 || x.status === 'bust' ? ' lost' : ''}` }, h('div', { class: 'nm' }, x.name, h('span', {}, `${fmt(x.bet)}${x.doubled ? ' doubled' : ''}`)), el, h('div', { class: 'tot' }, x.total), h('div', { class: 'out' }, out)); })) : h('p', { class: 'cap' }, 'Everybody sat this one out. The dealer shuffles, alone.'))];
 }
 
+// ---- The Race
+let paddockDraw = [];
+function raceScreens(c, P, at) {
+  if (P === 'betting') { // the paddock: every horse stood in its stall, going quickly
+    const own = S.race.owners; const stall = (r, i) => { const o = own[i]; const el = h('div', { class: `stall${o.length ? ' taken' : ''}`, style: o.length ? `--c:${colourOf(o[0].pid)}` : '' }); const cv = h('canvas', { width: 300, height: 250, style: 'width:100%' });
+      paddockDraw.push((t) => { const g = cv.getContext('2d'); g.clearRect(0, 0, 300, 250); g.save(); g.translate(140, 238); g.scale(1.82, 1.82); RaceView.horse(g, { run: false, coat: RaceView.COATS[i % 6], silk: o.length ? colourOf(o[0].pid) : RaceView.HOUSE[i % 6], num: i + 1, t: t + i * 1.7 }); g.restore(); });
+      el.append(cv, h('div', {}, h('b', {}, r.name), o.length ? h('div', { class: 'own' }, o.map(x => x.name).join(', ')) : h('small', {}, r.form)), h('div', { class: 'odds' }, `${r.odds}/1`)); return el; };
+    paddockDraw = []; return show(`paddock|${S.clipIndex}`, () => [timer(), h('div', { class: 'paddock' }, h('div', { class: 'side-head' }, h('div', { class: 'shout' }, 'Pick your horse', h('span', {}, `${c.caption}. One owner each, so be quick. ${S.config.raceBetCap} chips max.`))), h('div', { class: 'stalls' }, c.runners.map(stall)))]);
+  }
+  paddockDraw = [];
+  if (P === 'racing') { content.replaceChildren(); viewKey = ''; return; }
+  if (P === 'results' && S.lastResult) {
+    if (viewKey === at) return; const R = S.lastResult; const wi = R.order[0], w = c.runners[wi]; const who = R.rows.filter(r => r.place === 1);
+    return show(at, () => h('div', { class: 'racewin' }, h('div', {}, Theatre.gallop({ coat: RaceView.COATS[wi % 6], num: wi + 1, silk: who.length ? colourOf(who[0].pid) : RaceView.HOUSE[wi % 6] }, 'steed'), h('div', { class: 'steed' }, h('div', { class: 'answer' }, w.name), h('p', {}, who.length ? `wins at ${w.odds}/1` : `wins at ${w.odds}/1, and nobody was on it`))),
+      h('div', { class: 'rows' }, R.rows.map((r, i) => h('div', { class: `line ${r.delta > 0 ? 'yes' : r.delta < 0 ? 'no' : ''}`, style: `animation-delay:${0.3 + i * 0.12}s` }, h('i', {}, Race.ordinal(r.place)), h('b', {}, r.name), h('div', { class: 'g' }, c.runners[r.answer].name, r.note ? h('small', {}, r.note) : r.place === 2 ? h('small', {}, 'Second, so the stake comes back') : null), h('span', { class: 'st' }, `bet ${fmt(r.amount)}`), h('span', { class: `d ${r.delta > 0 ? 'plus' : r.delta < 0 ? 'minus' : ''}` }, r.delta ? signed(r.delta) : '0'))))));
+  }
+  content.replaceChildren(); viewKey = '';
+}
+// the course itself: idles behind the title card and the paddock, then runs the race off the server's clock
+const Course = (() => {
+  const cv = $('#course'), g = cv.getContext('2d'), hud = $('#hud'); let on = false, raf = 0, last = 0, key = '', race = null, lines = [], cues = [], started = false, crossed = false, said = -1, order = '';
+  const slots = {}; const line = h('div', { class: 'shoutline' }); const places = h('div', { class: 'places' });
+  const size = () => { const k = Math.min(1, 1600 / innerWidth); cv.width = Math.round(innerWidth * k); cv.height = Math.round(innerHeight * k); }; size(); addEventListener('resize', size);
+  let fade = 0; const shout = (t, big) => { clearTimeout(fade); if (!big) fade = setTimeout(() => { line.textContent = ''; }, 2900); line.textContent = t; line.classList.toggle('big', !!big); line.classList.remove('pop'); void line.offsetWidth; line.classList.add('pop'); };
+  function quiet(fade) { cues.forEach(c => c.stop(fade)); cues = []; }
+  function setup() {
+    const run = S.race.run, c = S.clip; key = `${run.seed}|${run.offAt}`; race = Race.build(run.seed, run.order, run.length); lines = Race.commentary(race, c.runners.map(r => r.name)); started = crossed = false; said = -1; order = ''; quiet(0.2); RaceView.reset(); places.replaceChildren(); line.textContent = '';
+    c.runners.forEach((r, i) => { const o = S.race.owners[i][0]; slots[i] = h('div', { class: 'place', style: `--c:${o ? colourOf(o.pid) : 'rgba(255,250,240,.25)'}; width:${97 / c.runners.length}%` }, h('i', {}, i + 1), h('div', {}, h('b', {}, r.name), h('small', {}, S.race.owners[i].map(x => x.name).join(', ')))); places.append(slots[i]); });
+    hud.replaceChildren(places, line); const clock = (now() - run.offAt) / 1000;
+    if (clock < -4) { Sound.play('bugle', { v: 0.9 }); shout('To the gates'); setTimeout(() => { if (race && !started && S.phase === 'racing') { shout('Under starter\'s orders'); Sound.say(Lines.raceOrders()); } }, Math.max(0, (-4.6 - clock) * 1000)); }
+  }
+  function draw(ts) {
+    if (!on) { raf = 0; return; } raf = requestAnimationFrame(draw); const running = S.phase === 'racing' && S.race && S.race.run; const gap = ts - last; if (!running && gap < 40) return; const dt = Math.min(0.1, gap / 1000); last = ts; const t = ts / 1000, W = cv.width, H = cv.height;
+    if (!running) { RaceView.scene(g, W, H, t * H * 0.035, t); RaceView.rail(g, t * H * 0.041, H * 0.985, W * 0.16, H, W, true); RaceView.snow(g, W, H, t * 20, t); for (const f of paddockDraw) f(t); return; }
+    if (key !== `${S.race.run.seed}|${S.race.run.offAt}`) setup(); const c = S.clip, clock = (now() - S.race.run.offAt) / 1000; const owners = {}; S.race.owners.forEach((o, i) => { if (o.length) owners[i] = { name: o.map(x => x.name).join(', '), colour: colourOf(o[0].pid) }; });
+    RaceView.frame(g, W, H, { race, runners: c.runners, owners, clock: Math.min(clock, race.total + 2), t, dt, slow: clock > race.slowFrom && clock < race.slowEnd });
+    if (clock >= 0 && !started) { started = true; const late = clock > 0.4 ? clock : 0; cues = [Sound.cue('music_race', { late, v: 0.95 }), Sound.cue('race_crowd', { bus: 'fx', late, v: 0.9 })]; if (late) said = lines.findIndex(l => l.t > clock) - 1; }
+    if (clock >= race.finish && !crossed) { crossed = true; if (clock < race.finish + 1) { hud.append(h('div', { class: 'flash' })); Sound.play('shutter', { v: 0.8 }); } }
+    while (said + 1 < lines.length && lines[said + 1].t <= clock) { const l = lines[++said]; if (clock - l.t > 1.5) continue; shout(l.text, l.key === 'photo' || l.key === 'win'); if (l.key || said === 0 || !Sound.talking) Sound.say(l.text); }
+    const st = race.standing(clock <= 0 ? 0 : race.warp(clock)); const o2 = clock < 1 ? c.runners.map((_, i) => i) : st; const ok = o2.join(); if (ok !== order) { order = ok; o2.forEach((hs, i) => { slots[hs].style.left = `${i * (100 / o2.length)}%`; slots[hs].firstChild.textContent = clock < 1 ? hs + 1 : i + 1; slots[hs].classList.toggle('p1', clock >= 1 && i === 0); }); }
+  }
+  return { sync(yes) { document.body.classList.toggle('atrace', S.phase === 'racing'); if (S.phase !== 'racing' && cues.length) quiet(1.2); if (S.phase !== 'racing') key = ''; if (yes === on) return; on = yes; if (on && !raf) raf = requestAnimationFrame(draw); }, get race() { return race; } };
+})();
+
 // ---- chip count and the finish
 function chipCount(c, at) {
   const key = `${at}|${S.players.map(p => p.id + p.chips + p.name).join()}`; if (key === viewKey) return;
@@ -479,7 +527,7 @@ function finale(at) {
 // ------------------------------------------------------------------ the dealer's buttons
 let primary = null;
 function renderControls() {
-  const box = $('#controls'); box.replaceChildren(); primary = null; const c = S.clip; const kind = c ? c.kind : null; const P = S.phase; const last = S.clipIndex + 1 >= S.clipCount; const waiting = !S.autoAt && !S.betDeadline && !['playing', 'revealing', 'selfie-judging', 'bj-dealer'].includes(P);
+  const box = $('#controls'); box.replaceChildren(); primary = null; const c = S.clip; const kind = c ? c.kind : null; const P = S.phase; const last = S.clipIndex + 1 >= S.clipCount; const waiting = !S.autoAt && !S.betDeadline && !['playing', 'revealing', 'selfie-judging', 'bj-dealer', 'racing'].includes(P);
   const btn = (label, fn, { main = false, off = false } = {}) => { box.append(h('button', { class: `btn${main ? ' primary' : ''}${main && waiting ? ' wait' : ''}`, onclick: fn, disabled: off }, label)); if (main && !off) primary = fn; };
   const newRound = !last && c && S.clips[S.clipIndex + 1].seg !== c.seg; const nextLabel = newRound ? 'Next round' : kind === 'quiz' ? 'Next question' : kind === 'selfie' ? 'Next prompt' : 'Next clip'; const next = () => post(last ? 'finish' : 'next');
   if (S.autoAt) box.append(h('span', { class: 'auto' }, `${S.autoLabel} in `, counter()), h('button', { class: 'btn', onclick: () => post('hold') }, 'Hold'));
@@ -488,13 +536,14 @@ function renderControls() {
     case 'round': btn('Start the round', () => post('start-round'), { main: true }); btn('Skip this round', () => post('segment', { index: c.seg + 1 }), { off: !S.segments[c.seg + 1] }); break;
     case 'intro': if (kind === 'quiz') btn('Open bets', () => post('open-bets'), { main: true }); else if (kind === 'selfie') btn('Cameras out', () => post('open-bets'), { main: true }); else btn('Play clip', () => post('play'), { main: true, off: !srcFor(c) }); btn('Skip', next); break;
     case 'playing': btn('Freeze it here', () => { Player.pause(); Player.stopWatching(); post('open-bets'); }); btn('Play it again', () => { lastFrameKey = ''; render(); }); break;
-    case 'betting': btn(kind === 'blackjack' ? 'Deal' : 'Close bets', () => post('close-bets'), { main: true }); break;
+    case 'betting': btn(kind === 'blackjack' ? 'Deal' : kind === 'race' ? 'Start the race' : 'Close bets', () => post('close-bets'), { main: true }); break;
     case 'asking': btn('Close answers', () => post('close-answers'), { main: true }); break;
     case 'snapping': btn(`Close cameras (${S.selfiesIn} in)`, () => post('close-snaps'), { main: true }); break;
     case 'selfie-judging': btn('Skip prompt', next); break;
     case 'gallery': if (S.selfie && S.selfie.winner) btn('Pay the winner', () => post('crown'), { main: true }); btn(nextLabel, next, { main: !(S.selfie && S.selfie.entries.length) }); break;
     case 'bj-play': btn('Stand everyone', () => post('bj-stand-all'), { main: true }); break;
     case 'bj-dealer': btn('Skip to the payout', () => post('bj-settle')); break;
+    case 'racing': btn('Skip to the result', () => post('race-result')); break;
     case 'closed': btn(kind === 'quiz' ? 'Show the answer' : 'Reveal', () => post('reveal'), { main: true }); break;
     case 'revealing': btn('Skip to the result', () => { Player.pause(); Player.stopWatching(); post('revealed'); }); break;
     case 'judging': btn('Pay out', () => post('settle'), { main: true, off: S.aiStatus === 'thinking' }); break;

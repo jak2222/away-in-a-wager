@@ -2,7 +2,8 @@
    Shared by the server (to prepare lines before the night) and the host screen (to say them). */
 'use strict';
 (function (root) {
-  const L = 'ABCDEF';
+  const Race = typeof module !== 'undefined' && module.exports ? require('./race.js') : root.Race;
+  const L = 'ABCDEF'; const WORD = ['', 'evens', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
   const pick = (list, seed) => { let n = 0; for (const c of String(seed)) n = (n * 31 + c.charCodeAt(0)) >>> 0; return list[n % list.length]; };
   const tidy = (s) => String(s || '').replace(/[“”]/g, '"').replace(/[‘’]/g, '\'').replace(/…/g, '...').replace(/\s+/g, ' ').trim();
   const stop = (s) => { const t = tidy(s); return /[.!?]$/.test(t) ? t : t + '.'; };
@@ -33,6 +34,9 @@
     easy: (id) => pick(EASY, id),
     dealerBust: () => 'The dealer\'s bust! Everybody still in gets paid.',
     house: () => 'The house wins. It always does.',
+    raceBets: (c) => tidy(`Pick your horse! ${c.runners.map(x => `${x.name}, ${WORD[x.odds] || x.odds} to one`).join('. ')}.`),
+    raceOrders: () => 'They\'re going into the gates. They\'re under starter\'s orders.',
+    raceNobody: () => 'And nobody was on it. The bank sends its love.',
     lobby: () => 'Good evening, and welcome to Away in a Wager. Phones out, scan the code, take a seat.',
     finale: () => 'That\'s it. Hands off the chips. Let\'s see who\'s won.',
   };
@@ -45,6 +49,7 @@
       if (c.kind === 'clip') out.push(lines.clipIntro(c), lines.clipBets(c), lines.noMore(c), lines.clipAnswer(c));
       else if (c.kind === 'quiz') out.push(lines.subject(c), lines.question(c), lines.quizAnswer(c), lines.fact(c));
       else if (c.kind === 'selfie') out.push(lines.prompt(c));
+      else if (c.kind === 'race') out.push(lines.raceBets(c), lines.raceOrders(), lines.raceNobody(), ...Race.allLines(c.runners.map(x => x.name)));
     }
     return [...new Set(out.filter(Boolean))];
   }
