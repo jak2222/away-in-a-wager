@@ -49,6 +49,7 @@
     hlCall: () => 'Higher, or lower?',
     blurry: (c) => tidy(`Here's a blurry... ${stop(c.category)} The sooner you call it, the more it pays.`),
     reveal: (c) => `It's ${stop(c.options[c.answer])}`,
+    care: (gifts, amount) => { const n = gifts.map(g => g.name); const who = n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]} are` : `${n[0]} is`; const again = gifts.every(g => g.again); return tidy(`${who} skint${again ? '. Again' : ''}. The house has sent a care package. ${amount} chips${n.length > 1 ? ' each' : ''}. ${again ? 'Still' : 'All hail'}... The Peasant${n.length > 1 ? 's' : ''}.`); },
     lobby: () => 'Good evening, and welcome to Away in a Wager. Phones out, scan the code, take a seat.',
     finale: () => 'That\'s it. Hands off the chips. Let\'s see who\'s won.',
   };

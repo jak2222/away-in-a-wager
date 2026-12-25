@@ -198,8 +198,8 @@ function wipeKind(prev, next) {
   if (next.phase === 'betting' && moved && prev.phase !== 'round') return 'gift'; // next question, next picture
   return null;
 }
-const TUNE = { lobby: 'lobby', finished: 'lobby', intro: 'bed', betting: 'bed', asking: 'bed', judging: 'bed', results: 'bed', leaderboard: 'bed', snapping: 'bed', 'selfie-judging': 'bed', 'bj-play': 'bed', 'bj-dealer': 'bed', spinning: 'bed', 'hl-pick': 'bed', 'hl-flip': 'bed' };
-const lastSceneFor = { lobby: 'lobby', leaderboard: 'velvet', finished: 'velvet' };
+const TUNE = { lobby: 'lobby', finished: 'lobby', intro: 'bed', betting: 'bed', asking: 'bed', judging: 'bed', results: 'bed', leaderboard: 'bed', snapping: 'bed', 'selfie-judging': 'bed', 'bj-play': 'bed', 'bj-dealer': 'bed', spinning: 'bed', 'hl-pick': 'bed', 'hl-flip': 'bed' }; // no tune for the care package: the trombone's got it
+const lastSceneFor = { lobby: 'lobby', leaderboard: 'velvet', finished: 'velvet', care: 'cinema' };
 function sceneFor(s) { if (s.theme === 'cheese') { const g = s.clip && s.segments[s.clip.seg]; return lastSceneFor[s.phase] ? 'gold' : (g && g.scene) || 'gold'; } if (lastSceneFor[s.phase]) return lastSceneFor[s.phase]; const seg = s.clip && s.segments[s.clip.seg]; return (seg && seg.scene) || 'lobby'; }
 
 const tuneFor = (s) => (TUNE[s.phase] && s.theme === 'cheese' ? 'cheese' : TUNE[s.phase] || null);
@@ -245,7 +245,8 @@ function direct(prev, next, wiped) {
     return V([c.kind === 'quiz' ? Lines.quizAnswer(c) : prev.phase === 'judging' ? null : Lines.clipAnswer(c), tail], 250);
   }
   if (P === 'judging') return V(Lines.clipAnswer(c), 250);
-  if (P === 'leaderboard') { Sound.play('ministing', { v: 0.5 }); const lead = next.lastResult && (next.lastResult.highlights || []).find(x => x.kind === 'loan' || x.kind === 'lead' || x.kind === 'bust'); return lead ? V(lead.text + '.', 900) : null; }
+  if (P === 'care' && next.care) return Care.direct(next.care, V);
+  if (P === 'leaderboard') { Sound.play('ministing', { v: 0.5 }); const lead = next.lastResult && (next.lastResult.highlights || []).find(x => x.kind === 'lead' || x.kind === 'bust'); return lead ? V(lead.text + '.', 900) : null; }
   if (P === 'finished') {
     const top = next.players.slice().sort((a, b) => b.chips - a.chips)[0]; if (!top) return;
     Sound.play('drumroll', { when: 0.7 }); Sound.play('fanfare', { when: 2.9 }); setTimeout(() => { Theatre.confetti(160); setTimeout(() => Theatre.confetti(120), 1700); }, 2900);
@@ -255,7 +256,7 @@ function direct(prev, next, wiped) {
   if (P === 'lobby') Sound.hush();
 }
 Sound.voice.onLength = (secs) => { // still talking when the countdown runs out? hold it back a touch
-  if (!S || !S.autoAt || !['round', 'intro', 'results', 'leaderboard'].includes(S.phase)) return;
+  if (!S || !S.autoAt || !['round', 'intro', 'results', 'leaderboard', 'care'].includes(S.phase)) return;
   if (secs + 0.5 > (S.autoAt - now()) / 1000) post('extend', { seconds: secs + 0.5, phase: S.phase });
 };
 const tidyQ = (c) => c.question;
@@ -289,6 +290,7 @@ new MutationObserver(() => Scenes.pause(document.body.classList.contains('cinema
 const seats = {}; const shown = {};
 function status(p) {
   const P = S.phase; const c = S.clip; const kind = c && c.kind;
+  if (P === 'care' && S.care) return S.care.gifts.some(g => g.pid === p.id) ? [`Gets ${fmt(S.care.amount)}`, true] : ['Laughing'];
   if (P === 'bj-play' || P === 'bj-dealer') { const x = S.bj && S.bj.hands.find(q => q.pid === p.id); return !x ? ['Sitting out'] : x.status === 'playing' ? ['Thinking…'] : [x.status === 'bust' ? 'Bust' : x.status === 'blackjack' ? 'Blackjack!' : `Stands on ${x.total}`, true]; }
   if (P === 'spinning') { const n = (S.rl && S.rl.hits[p.id]) || 0; return p.bet ? [n ? `${n} hit${n > 1 ? 's' : ''}!` : `${fmt(p.bet.amount)} on it`, n > 0] : ['Sitting out']; }
   if (P === 'hl-pick' || P === 'hl-flip') { const x = S.hl && S.hl.hands.find(q => q.pid === p.id); return !x ? ['Sitting out'] : x.status === 'in' ? (P === 'hl-pick' ? (x.called ? ['Called it', true] : ['Thinking…']) : ['Still in', true]) : [x.status === 'out' ? 'Out' : x.worth ? `Took +${fmt(x.worth)}` : 'Out of it', x.status !== 'out']; }
@@ -311,9 +313,10 @@ function renderPodium() {
     const [text, yes, dir] = status(p); el.style.setProperty('--c', c);
     el.classList.toggle('in', !!yes); el.classList.toggle('off', !p.online); el.classList.toggle('bust', p.chips <= 0 && S.theme !== 'cheese'); el.classList.toggle('up', dir === 'up'); el.classList.toggle('down', dir === 'down');
     el.querySelector('.nm').textContent = p.name; el.style.setProperty('--fs', Math.min(1.35, 12 / Math.max(1, p.name.length)).toFixed(2)); el.querySelector('.st').textContent = text;
+    let tag = el.querySelector(':scope > .shame'); if (p.peasant && !tag) { tag = Peasant.badge(S.phase === 'care' ? 'fresh' : ''); el.append(tag); } else if (!p.peasant && tag) tag.remove();
     if (pod.children[i] !== el) pod.insertBefore(el, pod.children[i] || null);
     if (!(p.id in shown)) { shown[p.id] = p.chips; el.querySelector('.ct').textContent = fmt(p.chips); }
-    else if (shown[p.id] !== p.chips) { countUp(el.querySelector('.ct'), shown[p.id], p.chips, 1200, 500); shown[p.id] = p.chips; }
+    else if (shown[p.id] !== p.chips) { countUp(el.querySelector('.ct'), shown[p.id], p.chips, 1200, S.phase === 'care' ? 3100 : 500); shown[p.id] = p.chips; }
   });
 }
 function countUp(el, from, to, ms = 1100, wait = 0) {
@@ -383,6 +386,7 @@ function renderContent() {
   }
   if (P === 'lobby') return show(`lobby|${S.theme}`, S.theme === 'cheese' ? Say.lobby : lobby);
   if (P === 'round' && c) { if (viewKey === at) return; return show(at, () => (S.theme === 'cheese' ? Say : Theatre).roundCard(S.segments[c.seg])); }
+  if (P === 'care' && S.care) return Care.screen(at);
   if (P === 'leaderboard') return chipCount(c, at);
   if (P === 'finished') return finale(at);
   if (kind === 'blackjack') return show(`bj|${S.clipIndex}|${P === 'betting' ? 'bet' : 'table'}`, () => blackjack(c));
@@ -554,10 +558,10 @@ const Course = (() => {
 function chipCount(c, at) {
   const key = `${at}|${S.players.map(p => p.id + p.chips + p.name).join()}`; if (key === viewKey) return;
   const R = S.lastResult; const before = (R && R.beforeChips) || {}; const was = (p) => (p.id in before ? before[p.id] : p.chips); const sorted = S.players.slice().sort((a, b) => b.chips - a.chips); const old = S.players.slice().sort((a, b) => was(b) - was(a)).map(p => p.id);
-  const max = Math.max(1, ...S.players.map(p => Math.max(p.chips, was(p)))); const u = Math.min(innerWidth / 100, innerHeight / 56.25); const rowH = Math.min(5.6 * u, ($('#screen').clientHeight - 13 * u) / Math.max(1, sorted.length)); const race = h('div', { class: 'race', style: `height:${rowH * sorted.length}px` });
+  const max = Math.max(1, ...S.players.map(p => Math.max(p.chips, was(p)))); const u = Math.min(innerWidth / 100, innerHeight / 56.25); const rowH = Math.min(5.6 * u, ($('#screen').clientHeight - 13 * u) / Math.max(1, sorted.length)); const race = h('div', { class: `race${S.players.some(p => p.peasant) ? ' shamed' : ''}`, style: `height:${rowH * sorted.length}px` });
   sorted.forEach((p, i) => {
     const from = Math.max(0, old.indexOf(p.id)); const d = p.chips - was(p); const bar = h('div', { class: 'bar', style: `width:${was(p) / max * 100}%` }); const ct = h('div', { class: 'ct' }, fmt(was(p))); const pos = h('div', { class: 'pos' }, from + 1); const df = h('div', { class: `df ${d > 0 ? 'plus' : 'minus'}` }, d ? signed(d) : '');
-    const row = h('div', { class: 'rk', style: `transform:translateY(${from * rowH}px); height:${rowH - 0.6 * u}px; --c:${colourOf(p.id)}` }, pos, h('b', {}, p.name), h('div', {}, bar), ct, df); race.append(row);
+    const row = h('div', { class: 'rk', style: `transform:translateY(${from * rowH}px); height:${rowH - 0.6 * u}px; --c:${colourOf(p.id)}` }, pos, h('b', {}, p.name, p.peasant ? Peasant.badge() : null), h('div', {}, bar), ct, df); race.append(row);
     setTimeout(() => { row.style.transform = `translateY(${i * rowH}px)`; row.classList.toggle('first', i === 0); bar.style.width = `${p.chips / max * 100}%`; countUp(ct, was(p), p.chips); df.classList.add('on'); pos.textContent = i + 1; }, R ? 800 : 30);
   });
   show(key, () => h('div', { class: 'board' }, h('h2', {}, S.theme === 'cheese' ? 'Cheese count' : 'Chip count'), race, R && R.highlights && R.highlights.length ? h('div', { class: 'news' }, R.highlights.map((x, i) => h('div', { style: `animation-delay:${1.6 + i * 0.6}s` }, x.text))) : null)); content.classList.remove('pop');
@@ -565,7 +569,7 @@ function chipCount(c, at) {
 function finale(at) {
   const key = `${at}|${S.players.map(p => p.id + p.chips).join()}`; if (key === viewKey) return; const [top, ...rest] = S.players.slice().sort((a, b) => b.chips - a.chips);
   show(key, () => { if (!top) return h('div', { class: 'finish' }, h('h2', {}, 'Nobody\'s here')); if (S.theme === 'cheese') return Say.finale(top, rest); const cr = h('div', { class: 'crown' }); cr.innerHTML = CROWN;
-    return h('div', { class: 'finish' }, cr, h('div', { class: 'champ', style: `--n:${Math.max(6, top.name.length)}` }, Theatre.letters(top.name, 2.2, 0.08)), h('p', { style: 'animation:rise .6s 3.2s both' }, `takes the £${fmt(S.pot)} with ${fmt(top.chips)} chips`), h('div', { class: 'others', style: 'animation:rise .6s 4s both' }, rest.map((p, i) => h('span', {}, `${i + 2}. ${p.name}`, h('b', {}, fmt(p.chips)))))); });
+    return h('div', { class: 'finish' }, cr, h('div', { class: 'champ', style: `--n:${Math.max(6, top.name.length)}` }, Theatre.letters(top.name, 2.2, 0.08)), h('p', { style: 'animation:rise .6s 3.2s both' }, top.peasant ? Peasant.badge() : null, `${top.peasant ? ' ' : ''}takes the £${fmt(S.pot)} with ${fmt(top.chips)} chips`), h('div', { class: 'others', style: 'animation:rise .6s 4s both' }, rest.map((p, i) => h('span', {}, `${i + 2}. ${p.name}`, p.peasant ? Peasant.badge() : null, h('b', {}, fmt(p.chips)))))); });
   content.classList.remove('pop');
 }
 
@@ -595,6 +599,7 @@ function renderControls() {
     case 'revealing': btn('Skip to the result', () => { Player.pause(); Player.stopWatching(); post('revealed'); }); break;
     case 'judging': btn('Pay out', () => post('settle'), { main: true, off: S.aiStatus === 'thinking' }); break;
     case 'results': if (c.n < c.of || (kind === 'blackjack' && !last)) btn(nextLabel, next, { main: true }); else btn(S.theme === 'cheese' ? 'Cheese count' : 'Chip count', () => post('leaderboard'), { main: true }); btn('Undo payout', () => post('undo'), { off: !S.canUndo }); break;
+    case 'care': btn('Carry on', next, { main: true }); break;
     case 'leaderboard': btn(last ? 'Crown the winner' : nextLabel, next, { main: true }); if (!last) btn('Finish here', () => post('finish')); break;
     case 'finished': btn('New game, same players', () => post('new-game', { keepPlayers: true }), { main: true }); S.shows.forEach((n, i) => i !== S.show && btn(`Play ${n}`, () => post('show', { index: i }))); btn('Back to the lobby', () => post('lobby')); break;
     default:

@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Away in a Wager</title>
 <link rel="preload" href="/static/fonts/shrikhand.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/peasant.css">
 <style>
   @font-face { font-family: Shrikhand; src: url(/static/fonts/shrikhand.woff2) format('woff2'); font-display: swap; }
   @font-face { font-family: Bricolage; src: url(/static/fonts/bricolage.woff2) format('woff2'); font-weight: 200 800; font-display: swap; }
@@ -49,6 +50,7 @@
   .clock { min-width: 58px; text-align: center; padding: 5px 12px; border-radius: 10px; background: var(--paper); color: var(--ink); font-weight: 800; font-size: 19px; font-variant-numeric: tabular-nums; } .clock:empty { display: none; } .clock.urgent { background: #d61f3c; color: #fff; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .delta { font-weight: 800; font-size: 86px; letter-spacing: -.03em; text-align: center; line-height: 1; margin: 6px 0; animation: thud .5s cubic-bezier(.2,1.5,.35,1) both; } @keyframes thud { from { transform: scale(2); opacity: 0; } }
+  .logo { white-space: nowrap; } .top:has(.shame) .logo { font-size: 16px; } .stack .shame { font-size: 11.5px; } @media (max-width: 374px) { .stack .shame > span { display: none; } .stack .shame { padding: 3px 5px; } } .seatlist .shame { font-size: 12px; margin-left: 8px; } .care-card svg { width: 150px; margin: 0 auto 6px; display: block; animation: drop .7s cubic-bezier(.5,0,.8,.5) both; } .care-card .shame { font-size: 22px; animation: stamp .35s 1.2s cubic-bezier(.3,1.5,.6,1) both; } .care-card .shame svg { width: 1.15em; margin: 0; animation: none; } @keyframes drop { from { transform: translateY(-70vh); } } @keyframes stamp { from { transform: scale(3) rotate(12deg); opacity: 0; } to { transform: rotate(-4deg); } }
   .seatlist { list-style: none; margin: 8px 0 0; padding: 0; } .seatlist li { display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid rgba(255,250,240,.14); font-variant-numeric: tabular-nums; } .seatlist li.me { color: var(--bulb); font-weight: 700; }
   .big-emoji { font-size: 60px; text-align: center; line-height: 1.1; } .err { color: var(--coral); font-size: 16px; margin-top: 10px; min-height: 1em; }
   .conn { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: #b3122e; color: #fff; padding: 8px 16px; border-radius: 10px; font-size: 15px; z-index: 5; display: none; } .conn.show { display: block; } .hide { display: none !important; }
@@ -92,7 +94,7 @@
 <body data-scene="lobby">
 <div class="top">
   <div class="logo">Away in a Wager</div>
-  <div class="stack hide" id="stack"><span class="chip"></span><span id="stackNum">0</span></div>
+  <div class="stack hide" id="stack"><span id="shame"></span><span class="chip"></span><span id="stackNum">0</span></div>
 </div>
 <main id="app"></main>
 <div class="conn" id="conn">Reconnecting…</div>
@@ -100,6 +102,7 @@
 <script src="/static/raceview.js"></script>
 <script src="/static/cheese.js"></script>
 <script src="/static/silks.js"></script>
+<script src="/static/peasant.js"></script>
 <script src="/static/play-rounds.js"></script>
 <script src="/static/play.js"></script>
 </body>

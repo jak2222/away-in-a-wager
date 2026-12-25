@@ -45,7 +45,9 @@ const DEFAULTS = {
   bjCardSeconds: 5,           // Fast Blackjack: the quick title card
   raceBetSeconds: 45,         // The Race: time to read the card, pick a horse and back it
   raceBetCap: 20,             // The Race: most you can put on a horse
-  houseLoan: 20,              // anyone who goes bust gets this at the end of the round (0 = they're out)
+  carePackage: 0.15,          // run out of chips and the house sends you this much of what the leader's got (0 = you're out)
+  carePackageMin: 10,         // ...but never less than this, so there's always something to bet with
+  careSeconds: 8,             // how long the care package gets on the telly
   raceMaxWin: 100,            // The Race: the house limit, so one outsider can't end the night
   raceSeconds: 25,            // The Race: how long the winner takes to get round
   rlBetSeconds: 40,           // Roulette: time to pick your five numbers
@@ -261,7 +263,7 @@ function lastOfSegment() { const c = currentClip(); return !c || c.n >= c.of; }
 function freshGame(keepPlayers) {
   const players = {};
   if (keepPlayers && game) {
-    for (const p of Object.values(game.players)) players[p.id] = Object.assign({}, p, { chips: startingScore(themeOf(game.show)) });
+    for (const p of Object.values(game.players)) players[p.id] = Object.assign({}, p, { chips: startingScore(themeOf(game.show)), peasant: false });
   }
   return {
     phase: 'lobby',
@@ -283,6 +285,7 @@ function freshGame(keepPlayers) {
     snapped: {},      // selfie round: who's sent a photo
     selfie: null,     // selfie round: the judge's verdict
     bj: null,         // blackjack: the shoe, the dealer and everyone's hand
+    care: null,       // who's just been sent a care package, and how much
     race: null,       // the race: seed, finishing order and when it's off
     rl: null,         // roulette: the spins
     hl: null,         // higher or lower: the cards and who's still in
@@ -297,7 +300,8 @@ if (!game.players) game = freshGame(false);
 if (['playing', 'betting', 'closed', 'revealing', 'judging', 'asking', 'snapping', 'selfie-judging', 'gallery', 'round', 'bj-play', 'bj-dealer', 'racing', 'spinning', 'hl-pick', 'hl-flip'].includes(game.phase)) {
   game.phase = 'intro'; game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.betDeadline = null;
 }
-game.snapped = {}; game.selfie = null; game.bj = null; game.race = null; game.rl = null; game.hl = null;
+if (game.phase === 'care') game.phase = 'leaderboard'; // they've already had the chips
+game.care = null; game.snapped = {}; game.selfie = null; game.bj = null; game.race = null; game.rl = null; game.hl = null;
 game.autoAt = null; game.autoLabel = null;
 if (!game.judgeNotes) game.judgeNotes = {};
 loadClips();
@@ -369,21 +373,30 @@ function settle() {
 }
 // where to go once everyone's seen the result: the next clip or question if there's more of this round, otherwise the chip count
 function afterResults(seconds) {
-  if (lastOfSegment()) scheduleAuto(seconds, theme === 'cheese' ? 'Cheese count' : 'Chip count', () => { if (game.phase === 'results') toCount(); });
-  else scheduleAuto(seconds, { quiz: 'Next question', selfie: theme === 'cheese' ? 'Next photo' : 'Next prompt', blur: 'Next picture' }[currentClip().kind] || 'Next clip', () => { if (game.phase === 'results') nextItem(); });
+  if (lastOfSegment()) scheduleAuto(seconds, theme === 'cheese' ? 'Cheese count' : 'Chip count', () => { if (game.phase === 'results') toCountVia(); });
+  else scheduleAuto(seconds, { quiz: 'Next question', selfie: theme === 'cheese' ? 'Next photo' : 'Next prompt', blur: 'Next picture' }[currentClip().kind] || 'Next clip', () => { if (game.phase === 'results') nextItemVia(); });
 }
-// nobody sits out the rest of the night: anyone who's skint gets a few chips off the house at the end of the round
-function lend() {
-  if (theme === 'cheese' || !(config.houseLoan > 0) || game.clipIndex + 1 >= clips.length) return [];
-  const skint = playersInOrder().filter(p => p.chips <= 0);
-  for (const p of skint) p.chips = config.houseLoan;
-  return skint.map(p => p.name);
+// Nobody sits out the rest of the night. Lose your last chip and the house sends a care package, sized off whatever the leader's got.
+// The leader doesn't pay for it. You do: you're The Peasant until the game's over.
+function careFor(after) {
+  if (theme === 'cheese' || !(config.carePackage > 0) || game.clipIndex + 1 >= clips.length) return false; // no handouts once it's all over
+  const all = playersInOrder(); const skint = all.filter(p => p.chips <= 0); if (!skint.length) return false;
+  const pot = Math.max(...all.map(p => p.chips)); const share = Math.round(pot * config.carePackage); const amount = Math.max(config.carePackageMin, share); const leader = all.find(p => p.chips === pot);
+  const R = game.lastResult; if (R) R.highlights = (R.highlights || []).filter(x => x.kind !== 'bust');
+  const gifts = skint.map(p => { const again = !!p.peasant; p.chips = amount; p.peasant = true; if (R && R.beforeChips) R.beforeChips[p.id] = 0; return { pid: p.id, name: p.name, again }; });
+  game.care = { gifts, amount, percent: pot > 0 && amount === share ? Math.round(config.carePackage * 100) : null, leader: pot > 0 ? leader.name : '', at: Date.now(), after };
+  game.undo = null; game.phase = 'care';
+  scheduleAuto(config.careSeconds, after === 'count' ? 'Chip count' : 'Carry on', () => { if (game.phase === 'care') careDone(); });
+  return true;
 }
+function careDone() { const after = game.care && game.care.after; game.care = null; if (after === 'count') toCount(); else nextItem(); }
+// the two ways out of a result, by way of the poorhouse if anyone needs it
+function toCountVia() { if (!careFor('count')) toCount(); }
+function nextItemVia() { if (!careFor('next')) nextItem(); }
 function toCount() {
   game.phase = 'leaderboard';
-  const last = game.clipIndex + 1 >= clips.length; const lent = lend();
-  if (lent.length && game.lastResult) game.lastResult.highlights = [{ kind: 'loan', text: `The house slips ${lent.length > 1 ? `${lent.slice(0, -1).join(', ')} and ${lent[lent.length - 1]} ${config.houseLoan} chips each` : `${lent[0]} ${config.houseLoan} chips`}. Merry Christmas` }, ...(game.lastResult.highlights || []).filter(x => x.kind !== 'bust')].slice(0, 3);
-  scheduleAuto(config.countSeconds + (last ? 1 : 0), last ? 'The winner' : 'Next round', () => { if (game.phase === 'leaderboard') nextItem(); });
+  const last = game.clipIndex + 1 >= clips.length;
+  scheduleAuto(config.countSeconds + (last ? 1 : 0), last ? 'The winner' : 'Next round', () => { if (game.phase === 'leaderboard') nextItemVia(); });
 }
 
 // pop-up cards for the chip count: who's leading, who called it, who's in trouble
@@ -1083,7 +1096,6 @@ function nextItem() {
   loadClips();
   resetClipState();
   if (game.clipIndex + 1 >= clips.length) { game.phase = 'finished'; return; }
-  if (clips[game.clipIndex + 1].seg !== clips[game.clipIndex].seg) lend(); // the quick hands have no chip count, so catch anyone who went bust there
   game.clipIndex += 1; toIntro();
 }
 function resetClipState() {
@@ -1158,8 +1170,8 @@ const hostActions = {
     game.phase = currentClip().type === 'open' ? 'judging' : 'closed';
     if (game.phase === 'judging' && game.aiStatus === 'thinking') game.aiStatus = 'done';
   },
-  leaderboard() { toCount(); },
-  next() { clearTimeout(betTimer); nextItem(); },
+  leaderboard() { if (game.phase === 'care') careDone(); else toCountVia(); },
+  next() { clearTimeout(betTimer); if (game.phase === 'care') careDone(); else nextItemVia(); },
   goto(body) {
     loadClips();
     const i = Number(body.index);
@@ -1184,6 +1196,7 @@ const hostActions = {
     if (!Number.isInteger(i) || !SHOWS[i]) throw new Error('No such game');
     clearTimeout(betTimer);
     const from = themeOf(game.show), to = themeOf(i);
+    if (i !== game.show && from === to) for (const p of Object.values(game.players)) p.peasant = false; // new game, clean slate
     if (from !== to) for (const p of Object.values(game.players)) { // chips and cheese are kept apart, so swapping games never touches the other score
       p.saved = Object.assign({}, p.saved, { [from]: p.chips }); p.chips = Number.isFinite(p.saved[to]) ? p.saved[to] : startingScore(to);
     }
@@ -1205,7 +1218,7 @@ const hostActions = {
     const players = {};
     for (const [id, p] of Object.entries(g.players)) {
       if (!p || typeof p !== 'object' || !/^[a-f0-9]{6,32}$/.test(id)) continue;
-      players[id] = { id, name: cleanName(p.name) || 'Player', chips: Math.max(0, Math.round(Number(p.chips) || 0)), joinedAt: Number(p.joinedAt) || Date.now() };
+      players[id] = { id, name: cleanName(p.name) || 'Player', chips: Math.max(0, Math.round(Number(p.chips) || 0)), joinedAt: Number(p.joinedAt) || Date.now(), peasant: p.peasant === true };
       if (p.saved && typeof p.saved === 'object') for (const t of ['casino', 'cheese']) if (Number.isFinite(p.saved[t])) players[id].saved = Object.assign({}, players[id].saved, { [t]: Math.max(0, Math.round(p.saved[t])) });
     }
     clearTimeout(betTimer);
@@ -1216,7 +1229,7 @@ const hostActions = {
     if (fresh.show !== game.show) { game.show = fresh.show; loadClips(); }
     fresh.clipIndex = Math.min(Math.max(0, Number(g.clipIndex) || 0), Math.max(0, clips.length - 1));
     fresh.roundsPlayed = Number(g.roundsPlayed) || 0;
-    fresh.phase = ['lobby', 'finished'].includes(g.phase) ? g.phase : (g.phase === 'leaderboard' || g.phase === 'results' ? 'leaderboard' : 'intro');
+    fresh.phase = ['lobby', 'finished'].includes(g.phase) ? g.phase : (['leaderboard', 'results', 'care'].includes(g.phase) ? 'leaderboard' : 'intro');
     game = fresh;
   },
 };
@@ -1303,13 +1316,13 @@ function hostView() {
     clipsError,
     clip: publicClip(clip, true),
     players: playersInOrder().map(p => ({
-      id: p.id, name: p.name, chips: p.chips, online: onlineIds().has(p.id),
+      id: p.id, name: p.name, chips: p.chips, peasant: !!p.peasant && theme !== 'cheese', online: onlineIds().has(p.id),
       locked: !!game.bets[p.id], bet: game.bets[p.id] || null, judged: game.judgements[p.id],
       answered: !!game.bets[p.id] && game.bets[p.id].answer !== null && game.bets[p.id].answer !== undefined,
       snapped: !!game.snapped[p.id],
     })),
     betDeadline: game.betDeadline,
-    lastResult: game.lastResult,
+    lastResult: game.lastResult, care: game.phase === 'care' ? game.care : null,
     canUndo: !!game.undo,
     autoAt: game.autoAt, autoLabel: game.autoLabel,
     aiStatus: game.aiStatus, aiAvailable: aiAvailable(), judgeNotes: game.judgeNotes,
@@ -1330,7 +1343,7 @@ function playerView(pid) {
     serverNow: Date.now(),
     phase: game.phase,
     known: !!me,
-    config: { houseLoan: currentSeg() && currentSeg().index + 1 < segments.length ? config.houseLoan : 0, raceMaxWin: config.raceMaxWin, blurTop: config.blurTop, blurSeconds: config.blurSeconds, hlPays: config.hlPays, ante: config.ante, multiplierCap: config.multiplierCap, minMultiplier: config.minMultiplier, buyInPounds: config.buyInPounds },
+    config: { raceMaxWin: config.raceMaxWin, blurTop: config.blurTop, blurSeconds: config.blurSeconds, hlPays: config.hlPays, ante: config.ante, multiplierCap: config.multiplierCap, minMultiplier: config.minMultiplier, buyInPounds: config.buyInPounds },
     clip: publicClip(clip, false),
     clipNumber: game.clipIndex + 1,
     clipCount: clips.length,
@@ -1342,13 +1355,14 @@ function playerView(pid) {
     spare: game.phase === 'betting' && clip && clip.kind === 'roulette' ? fiveNumbers() : undefined,
     roulette: clip && clip.kind === 'roulette' ? { pays: config.rlPays, spins: config.rlSpins } : undefined,
     autoAt: game.autoAt, autoLabel: game.autoLabel, aiStatus: game.aiStatus,
+    care: game.phase === 'care' && game.care ? { amount: game.care.amount, percent: game.care.percent, leader: game.care.leader, gifts: game.care.gifts.map(g => ({ name: g.name, again: g.again, me: g.pid === pid })) } : undefined,
     players: playersInOrder().map(p => ({
-      name: p.name, chips: p.chips, locked: !!game.bets[p.id], me: p.id === pid, snapped: !!game.snapped[p.id],
+      name: p.name, chips: p.chips, peasant: !!p.peasant && theme !== 'cheese', locked: !!game.bets[p.id], me: p.id === pid, snapped: !!game.snapped[p.id],
       answered: !!game.bets[p.id] && game.bets[p.id].answer !== null && game.bets[p.id].answer !== undefined,
     })),
   };
   if (me) {
-    view.me = { name: me.name, chips: me.chips, bet: game.bets[pid] || null, limits: betLimits(me.chips, clip), snapped: !!game.snapped[pid] };
+    view.me = { name: me.name, chips: me.chips, peasant: !!me.peasant && theme !== 'cheese', bet: game.bets[pid] || null, limits: betLimits(me.chips, clip), snapped: !!game.snapped[pid] };
     const sorted = playersInOrder().slice().sort((a, b) => b.chips - a.chips);
     view.me.rank = sorted.findIndex(p => p.id === pid) + 1;
     if (game.lastResult && ['results', 'leaderboard'].includes(game.phase)) {

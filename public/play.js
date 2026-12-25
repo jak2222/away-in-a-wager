@@ -68,7 +68,7 @@ function render() {
   if (document.body.dataset.theme !== V.theme) { document.body.dataset.theme = V.theme; document.title = $('.logo').textContent = cheese ? 'Say Cheese' : 'Away in a Wager'; document.querySelector('meta[name=theme-color]').content = cheese ? '#d7263d' : '#fffaf0'; screenKey = ''; }
   document.body.dataset.scene = cheese ? (['lobby', 'finished', 'leaderboard'].includes(V.phase) || !V.segment ? 'gold' : V.segment.scene) : V.phase === 'lobby' ? 'lobby' : V.phase === 'finished' || V.phase === 'leaderboard' ? 'velvet' : (V.segment && V.segment.scene) || 'lobby';
   $('#stack').classList.toggle('hide', !me);
-  if (me) $('#stackNum').textContent = fmt(me.chips);
+  if (me) { $('#stackNum').textContent = fmt(me.chips); const sh = $('#shame'); if (!!me.peasant !== !!sh.firstChild) sh.replaceChildren(...(me.peasant ? [Peasant.badge()] : [])); }
 
   const clipKey = `${V.clipNumber}|${V.clip ? V.clip.id : ''}`;
   if (draft.clipKey !== clipKey) { draft = { clipKey, answer: null, text: '', amount: null }; shot = null; }
@@ -79,6 +79,7 @@ function render() {
   else if (!pid) key = 'join';
   else if (V.phase === 'finished') key = 'finished';
   else if (V.phase === 'results' && V.result) key = 'result';
+  else if (V.phase === 'care' && V.care) key = 'care';
   else if (me.chips <= 0 && V.phase !== 'leaderboard' && !cheese) key = 'bust';
   else if (V.phase === 'betting') key = me.bet ? 'locked' : 'bet';
   else if (V.phase === 'asking') key = !me.bet ? 'wait:asking' : answered ? 'answered' : 'answer';
@@ -218,7 +219,13 @@ function build(key) {
 
   if (key === 'bust') {
     return h('div', { class: 'card center' }, h('div', { class: 'big-emoji' }, '🪦'), h('h2', {}, 'Out of chips'),
-      h('p', {}, V.config.houseLoan ? `The house slips you ${V.config.houseLoan} at the end of the round. Heckle freely till then.` : 'The bank thanks you for your service. Heckle freely.'));
+      h('p', {}, 'The bank thanks you for your service. Heckle freely.'));
+  }
+  if (key === 'care') {
+    const C = V.care, mine = C.gifts.find(x => x.me), others = C.gifts.filter(x => !x.me).map(x => x.name); const box = h('div', {}); box.innerHTML = Peasant.parcel; if (mine) buzz([200, 80, 200, 80, 400]);
+    const size = C.percent && C.leader ? `That's ${C.percent}% of what ${C.leader}'s got.` : 'Don\'t spend it all at once.';
+    if (mine) return h('div', {}, h('div', { class: 'card center care-card' }, box, h('h2', {}, mine.again ? 'You\'re skint. Again.' : 'You\'re skint'), h('div', { class: 'delta up' }, `+${fmt(C.amount)}`), h('p', {}, `The house sent you a care package. ${size}`), Peasant.badge(), h('p', { class: 'mt' }, mine.again ? 'You\'re still The Peasant.' : 'That\'s you till the end of the game.')), standings());
+    return h('div', {}, h('div', { class: 'card center care-card' }, box, h('h2', {}, `${listOf(others)} ${others.length > 1 ? 'are' : 'is'} skint`), h('p', {}, `The house is sending ${fmt(C.amount)} chips${others.length > 1 ? ' each' : ''}. Please address ${others.length > 1 ? 'them' : others[0]} properly:`), Peasant.badge()), standings());
   }
 
   if (key === 'finished') {
@@ -269,10 +276,11 @@ function build(key) {
     standings());
 }
 
+const listOf = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
 function standings() {
   const sorted = V.players.slice().sort((a, b) => b.chips - a.chips);
   return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, V.theme === 'cheese' ? 'Cheese so far' : 'The table'),
-    h('ul', { class: 'seatlist', id: 'seatlist' }, sorted.map(p => h('li', { class: p.me ? 'me' : '' }, h('span', {}, p.name), h('span', {}, fmt(p.chips))))));
+    h('ul', { class: 'seatlist', id: 'seatlist' }, sorted.map(p => h('li', { class: p.me ? 'me' : '' }, h('span', {}, p.name, p.peasant ? Peasant.badge() : null), h('span', {}, fmt(p.chips))))));
 }
 
 // ------------------------------------------------------------------ Say Cheese
@@ -632,7 +640,7 @@ function refresh(key) {
   const list = $('#seatlist');
   if (list && key !== 'finished') {
     const sorted = V.players.slice().sort((a, b) => b.chips - a.chips);
-    list.replaceChildren(...sorted.map(p => h('li', { class: p.me ? 'me' : '' }, h('span', {}, p.name), h('span', {}, fmt(p.chips)))));
+    list.replaceChildren(...sorted.map(p => h('li', { class: p.me ? 'me' : '' }, h('span', {}, p.name, p.peasant ? Peasant.badge() : null), h('span', {}, fmt(p.chips)))));
   }
 }
 setInterval(() => { if (V && ['betting', 'asking', 'snapping', 'bj-play', 'hl-pick'].includes(V.phase)) refresh(); }, 250);
