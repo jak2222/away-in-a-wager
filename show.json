@@ -17,10 +17,10 @@
       "type": "clips",
       "title": "What Happens Next",
       "ids": [
-        "WHN-03",
+        "WHN-101",
         "WHN-137",
-        "WHN-04",
-        "WHN-06"
+        "WHN-124",
+        "WHN-102"
       ],
       "banner": "What happens next?",
       "rules": [
@@ -83,7 +83,7 @@
       "title": "Make It or Fail",
       "ids": [
         "MIF-107",
-        "MIF-01",
+        "MIF-101",
         "MIF-124",
         "MIF-126"
       ],
@@ -113,8 +113,8 @@
       "title": "What Happens Next",
       "ids": [
         "WHN-116",
-        "WHN-05",
-        "WHN-07"
+        "WHN-106",
+        "WHN-103"
       ],
       "banner": "What happens next?",
       "rules": [
@@ -136,7 +136,7 @@
         "MIF-116",
         "MIF-106",
         "MIF-136",
-        "MIF-02"
+        "MIF-103"
       ],
       "banner": "Make it or fail?",
       "rules": [
@@ -163,9 +163,9 @@
       "type": "clips",
       "title": "What Happens Next",
       "ids": [
-        "WHN-02",
+        "WHN-127",
         "WHN-139",
-        "WHN-01"
+        "WHN-117"
       ],
       "banner": "What happens next?",
       "rules": [
