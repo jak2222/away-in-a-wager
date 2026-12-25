@@ -5,13 +5,13 @@ A Christmas casino night. The telly runs the game and everyone plays in their ph
 There are three pieces:
 
 - **The game server** keeps the chips, bets and timer, and passes messages between the telly and the phones. It runs on Render, or on any computer with Node.js.
-- **The host screen** is a web page on the laptop plugged into the telly. It plays the clips from a folder on that laptop.
+- **The host screen** is a web page on the laptop plugged into the telly. It plays the clips from YouTube, or from a folder on that laptop.
 - **The phones** join by scanning the QR code on the telly.
 
 ## On the night (cloud version)
 
 1. On the laptop, open `https://<your-render-address>/host` and enter the dealer password.
-2. Click **Load clips folder** and pick the folder of videos on the laptop. They play straight off the disk, so nothing gets uploaded. Chrome and Edge remember the folder, so after a refresh it loads itself or takes one tap. The YouTube clips need nothing doing, just the internet.
+2. Every clip in the two casino games plays from YouTube, so all it needs is the internet. If you add your own video files, click **Load clips folder** and pick the folder. They play straight off the disk and nothing gets uploaded.
 3. Put the browser on the telly and press **F** for full screen.
 4. Everyone scans the QR code. It works on Wi-Fi or mobile data.
 5. Press **Space** for each next step, or click the gold button. **S** opens the dealer settings, **H** holds a countdown, **M** mutes. The buttons fade when the mouse is still.
@@ -30,7 +30,7 @@ Double-click **START.bat** on a Windows PC with Node.js installed. Phones on the
 
 ## How a clip plays
 
-The game runs itself. The host's only button each clip is **Next clip**: the title card shows, the clip rolls, it freezes, bets open, and once everyone's locked in there's a countdown and the reveal plays. Payouts land and the chip count follows. Press **Hold** to stop any countdown, or any button to take over. Set `"autoFlow": false` in `config.json` to drive every step by hand.
+The game runs itself from Start to the winner. Nobody has to press anything on the laptop: the title card shows, the clip rolls, it freezes, bets open, and once everyone's locked in the rest of the clip plays. Payouts land and the next one starts. There's a chip count at the end of each round, and that moves on by itself too. Press **Hold** to stop any countdown, or any button to take over. Set `"autoFlow": false` in `config.json` to drive every step by hand.
 
 Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set on the server. The host sees each verdict with a one-line reason and has 10 seconds to overrule before it pays out. With no key, or if the API doesn't answer, the host ticks ✓ or ✗ by hand. It's capped at 100 calls per server run.
 
@@ -41,7 +41,7 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 3. Bets close when everyone has locked in or the timer runs out. Anyone who didn't lock in pays the ante with no answer.
 4. Reveal plays the rest of the clip. Button clips score themselves. Typed clips go to a judging screen where you tick ✓ or ✗, then pay out. **Undo payout** fixes a mis-tick.
 
-**Scoring:** right answers win their stake × (wrong ÷ right), capped at 3× and never less than 0.5×, so being right always pays something. Wrong answers lose their stake. Everyone starts with 100 chips and the ante is 5. Nobody can go all in until a clip marked `"finale": true`.
+**Scoring:** right answers win their stake × (wrong ÷ right), capped at 3× and never less than 0.5×, so being right always pays something. Wrong answers lose their stake. Everyone starts with 100 chips and the ante is 5. Nobody can go all in until a clip marked `"finale": true`, which is the last clip of each game. Anyone who goes bust gets 20 chips off the house at the end of the round (`houseLoan` in `config.json`, 0 turns it off).
 
 ## The running order
 
@@ -50,7 +50,10 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 - **Quick Fire** (`quickfire.json`): the subject shows, everyone bets blind (max 20 chips), then the question drops with 15 seconds to tap an answer. It runs itself from question to question. `take` sets how many questions get played.
 - **Clip rounds** (`clips.json`): `ids` picks the clips and their order, or leave it out to pull every clip with that `round` name. `banner` is the line on screen when the clip freezes.
 - **Fast Blackjack** (`"type": "blackjack"`): a quick hand between rounds. Everyone bets (max 25) or sits out, plays hit, stand or double on their phone, then the dealer draws to 17 on the telly. Blackjack pays 3 to 2. It isn't numbered as a round, and `hands` sets how many hands it plays.
-- **The Race** (`"type": "race"`): everyone backs a horse, one owner each, first come first served. The finishing order's drawn at the prices shown, so a 2/1 shot really does win about three times as often as an 8/1. A winner pays its odds, second place gets the stake back, and anyone too slow to pick gets a spare horse at the minimum. `runners` holds the names, `odds` and `form` lines, and `raceBetCap` in `config.json` is the most anyone can put on.
+- **The Race** (`"type": "race"`): a real race. The card shows every runner's silks, jockey and starting price, everyone backs one (one owner each, first come first served, max 20 chips), then the footage plays with your horse pinned to the bottom of the screen. A winner pays its real odds, up to 100 chips (`raceMaxWin`). Second place gets the stake back. `runners` holds the names, prices and silks, `result` is the finishing order by cloth number, and `video` is the YouTube clip. Game One is Brighton, 8 July 2025. Game Two is Worcester, 7 October 2021. Leave out `video` and it draws a cartoon race instead.
+- **Roulette** (`"type": "roulette"`): everyone picks five numbers and one bet. The wheel spins three times on the same five, and each hit pays three times the bet. Anyone who doesn't pick gets five from the croupier.
+- **Higher or Lower** (`"type": "hilo"`): up to five cards. Every right call bumps up the winnings (0.5×, 1×, 2×, 3×, 5×) and you can take the money any time after the first. One wrong and the bet's gone. A matching card counts as right.
+- **Mystery Picture** (`pictures.json`): a blurry landmark, face or object that comes into focus over 20 seconds. Call it straight away and it pays 3×, sliding down to 1× when it's clear. The pictures are in `public/pictures/<id>.jpg`, with credits in `pictures.json`.
 - **Selfie** (`selfies.json`): the phone opens its camera, everyone sends a photo, Claude picks a winner and roasts the rest, and the bank pays the winner 25 chips. Each prompt has a `brief` telling Claude what to reward. The photos only live in the server's memory, get sent to Claude for judging, and are deleted as soon as the prompt's over. With no API key, the dealer taps the winning photo.
 
 ## Say Cheese
@@ -75,9 +78,10 @@ The paintings and films are all out of copyright: Joseph Ducreux (1783), Gustave
   - For buttons, use `"type": "choice"` with `options` and `answer` (0 = A).
   - For typed answers, use `"type": "open"` with `answerText` and a `judging` guide.
 - Name each video after its `file` entry, for example `WHN-01.mp4`, and keep them all in one folder on the laptop.
-- **YouTube clips** have a `yt` id instead of a `file`, plus `aspect` (width ÷ height) and `credit`. They play in YouTube's own player. If one's been taken down, the game skips it.
+- **YouTube clips** have a `yt` id instead of a `file`, plus `aspect` (width ÷ height), `len` (its length in seconds) and `credit`. They play in YouTube's own player. If one's been taken down, the game skips it. If YouTube puts an advert on first, the game waits for it and lets you click Skip. Being signed in to YouTube Premium in that browser gets rid of them.
+- There are nine spare YouTube clips at the bottom of `clips.json`. To use one, put its `id` in a round's `ids` in the show file.
 - **TEST-00** is a made-up test clip that ships with the game.
-- **Getting the videos:** double-click **DOWNLOAD-CLIPS.bat** on a Windows PC. It grabs every clip on `clips-to-download.csv` into the `clips` folder, already named right. The list comes fresh from this repo each run, and clips you already have are skipped. The first run fetches yt-dlp and ffmpeg into a `tools` folder next to it, so nothing gets installed on the PC.
+- **Getting the videos:** double-click **DOWNLOAD-CLIPS.bat** on a Windows PC. This one's only needed for the first nine clips, which aren't in the running order any more. It grabs every clip on `clips-to-download.csv` into the `clips` folder, already named right. The list comes fresh from this repo each run, and clips you already have are skipped. The first run fetches yt-dlp and ffmpeg into a `tools` folder next to it, so nothing gets installed on the PC.
 - `config.json` holds the starting chips, ante, multiplier cap, bet timer and buy-in.
 
 ## Voiceover, sound and backgrounds

@@ -1,179 +1,303 @@
 {
-  "name": "Game One",
-  "segments": [
+ "name": "Game One",
+ "segments": [
+  {
+   "type": "quickfire",
+   "title": "Quick Fire",
+   "ids": [
+    "QF-01",
+    "QF-02",
+    "QF-03"
+   ],
+   "rules": [
+    "You see the subject and you bet",
+    "Then the question drops",
+    "15 seconds, tap to answer, no take-backs"
+   ],
+   "vo": "Round one. Quick Fire! You get the subject, you place your bet, and only then do you see the question. Fifteen seconds. No take-backs."
+  },
+  {
+   "type": "clips",
+   "title": "What Happens Next",
+   "ids": [
+    "WHN-203",
+    "WHN-202",
+    "WHN-201"
+   ],
+   "banner": "What happens next?",
+   "rules": [
+    "The clip freezes right before it all goes off",
+    "Pick what happens next and bet on it",
+    "The fewer of you who get it, the more it pays"
+   ],
+   "vo": "Round two. What Happens Next! The clip freezes right before it all goes off, and you bet on how it ends. The fewer of you who get it, the more it pays."
+  },
+  {
+   "type": "blackjack",
+   "title": "Fast Blackjack",
+   "vo": "Time for a quick hand. Fast Blackjack. It's all of you against the dealer."
+  },
+  {
+   "type": "race",
+   "title": "The Race",
+   "race": "The 7.12 at Brighton",
+   "about": "A real race, 8 July 2025. Seven furlongs, eight runners.",
+   "rules": [
+    "A real race, with real horses and real odds",
+    "Pick a horse before someone else does. 20 chips max",
+    "A winner pays its odds. Second gets your stake back"
+   ],
+   "story": "Last early on and so far back the cameras lost her. She was 539/1 halfway home.",
+   "video": {
+    "yt": "XIS6i_89qUc",
+    "in": 0,
+    "out": "End",
+    "aspect": 1.778,
+    "credit": "At The Races",
+    "len": 100
+   },
+   "result": [
+    8,
+    7,
+    2,
+    6,
+    4,
+    1,
+    3,
+    5
+   ],
+   "runners": [
     {
-      "type": "quickfire",
-      "title": "Quick Fire",
-      "skip": 0,
-      "take": 3,
-      "rules": [
-        "You see the subject, you bet, then the question drops",
-        "20 chips max on each question",
-        "15 seconds to answer, tap and you're locked"
-      ],
-      "vo": "Round one. Quick Fire! You get the subject, you place your bet, and only then do you see the question. Fifteen seconds to answer. No take-backs."
+     "no": 1,
+     "name": "Time Patrol",
+     "odds": 2.75,
+     "price": "11/4",
+     "jockey": "Jack Doughty",
+     "form": "Joint favourite",
+     "silk": {
+      "b": "#d2232f",
+      "p": "stripes",
+      "c": "#fffaf0",
+      "s": "#fffaf0",
+      "sp": "hoops",
+      "sc": "#d2232f",
+      "k": "#d2232f"
+     }
     },
     {
-      "type": "clips",
-      "title": "What Happens Next",
-      "ids": [
-        "WHN-101",
-        "WHN-137",
-        "WHN-124",
-        "WHN-102"
-      ],
-      "banner": "What happens next?",
-      "rules": [
-        "The clip freezes right before it all goes off",
-        "Bet on what happens next",
-        "The fewer of you who call it, the more it pays"
-      ],
-      "vo": "Round two. What Happens Next! The clip freezes right before it all goes off, and you bet on how it ends. The fewer of you who call it, the more it pays."
+     "no": 2,
+     "name": "Dark Sun",
+     "odds": 12,
+     "price": "12/1",
+     "jockey": "Laura Coughlan",
+     "form": "Mostly shade so far",
+     "silk": {
+      "b": "#1d2550",
+      "s": "#fffaf0",
+      "sp": "spots",
+      "sc": "#1d2550",
+      "k": "#f6c9d8"
+     }
     },
     {
-      "type": "blackjack",
-      "title": "Fast Blackjack",
-      "vo": "Time for a quick hand. Fast Blackjack. It's all of you against the dealer."
+     "no": 3,
+     "name": "Cables Queen",
+     "odds": 4.5,
+     "price": "9/2",
+     "jockey": "Cieren Fallon",
+     "form": "Well fancied. Well wired",
+     "silk": {
+      "b": "#d2232f",
+      "p": "chevrons",
+      "c": "#fffaf0",
+      "s": "#d2232f",
+      "k": "#fffaf0"
+     }
     },
     {
-      "type": "race",
-      "title": "The Race",
-      "race": "Boxing Day Handicap",
-      "rules": [
-        "Pick a horse before someone else does",
-        "20 chips max. A winner pays its odds",
-        "Second place gets your stake back"
-      ],
-      "runners": [
-        {
-          "name": "Gravy Train",
-          "odds": 2,
-          "form": "Never comes off the gas"
-        },
-        {
-          "name": "Sprout of Nowhere",
-          "odds": 3,
-          "form": "Quiet, then a horrible late burst"
-        },
-        {
-          "name": "Rein, Dear",
-          "odds": 4,
-          "form": "Thinks it might need a coat"
-        },
-        {
-          "name": "Neightivity",
-          "odds": 5,
-          "form": "Always finds room at the inside"
-        },
-        {
-          "name": "Second Helpings",
-          "odds": 6,
-          "form": "Built for comfort"
-        },
-        {
-          "name": "Batteries Not Included",
-          "odds": 8,
-          "form": "Hasn't started since last Christmas"
-        }
-      ],
-      "vo": "Round three. The Race! It's the Boxing Day Handicap. One race. Pick your horse before somebody else does. The longer the odds, the bigger the payday."
+     "no": 4,
+     "name": "Royal Accord",
+     "odds": 2.75,
+     "price": "11/4",
+     "jockey": "Marco Ghiani",
+     "form": "Joint favourite",
+     "silk": {
+      "b": "#fffaf0",
+      "p": "stars",
+      "c": "#2456c7",
+      "s": "#fffaf0",
+      "sp": "stars",
+      "sc": "#2456c7",
+      "k": "#2456c7"
+     }
     },
     {
-      "type": "clips",
-      "title": "Make It or Fail",
-      "ids": [
-        "MIF-107",
-        "MIF-101",
-        "MIF-124",
-        "MIF-126"
-      ],
-      "banner": "Make it or fail?",
-      "rules": [
-        "Do they make it, or do they stack it?",
-        "Two options, so back yourself"
-      ],
-      "vo": "Round four. Make It or Fail! Someone's about to try something. Do they pull it off, or do they stack it? Two options. Back yourself."
+     "no": 5,
+     "name": "Zaltalla",
+     "odds": 40,
+     "price": "40/1",
+     "jockey": "Tommie Jakes",
+     "form": "The bookies are laughing",
+     "silk": {
+      "b": "#f7dc3c",
+      "s": "#f7dc3c",
+      "k": "#f7dc3c"
+     }
     },
     {
-      "type": "selfie",
-      "title": "Selfie",
-      "file": "selfies.json",
-      "skip": 0,
-      "take": 1,
-      "rules": [
-        "Your phone opens the camera",
-        "Do the prompt. Commit to it.",
-        "Claude picks a winner and its word is final",
-        "The winner gets 25 chips from the bank"
-      ],
-      "vo": "Round five. Selfie! Your phone's about to open its camera. Do whatever it tells you. Claude picks the winner, and Claude cannot be bribed."
+     "no": 6,
+     "name": "Pit Boss",
+     "odds": 10,
+     "price": "10/1",
+     "jockey": "Rossa Ryan",
+     "form": "It's a casino night. Just saying",
+     "silk": {
+      "b": "#6a35b0",
+      "s": "#6a35b0",
+      "k": "#6a35b0",
+      "kp": "quartered",
+      "kc": "#fffaf0"
+     }
     },
     {
-      "type": "clips",
-      "title": "What Happens Next",
-      "ids": [
-        "WHN-116",
-        "WHN-106",
-        "WHN-103"
-      ],
-      "banner": "What happens next?",
-      "rules": [
-        "The clip freezes right before it all goes off",
-        "Bet on what happens next",
-        "The fewer of you who call it, the more it pays"
-      ],
-      "vo": "Round six. What Happens Next is back, and the clips haven't got any more sensible."
+     "no": 7,
+     "name": "Kranjcar",
+     "odds": 4.5,
+     "price": "9/2",
+     "jockey": "Pat Cosgrave",
+     "form": "Likes to be out in front",
+     "silk": {
+      "b": "#1a2146",
+      "s": "#2f5fd0",
+      "k": "#1a2146"
+     }
     },
     {
-      "type": "blackjack",
-      "title": "Fast Blackjack",
-      "vo": "Right, cards out. Fast Blackjack. Try and beat the dealer for once."
-    },
-    {
-      "type": "clips",
-      "title": "Make It or Fail",
-      "ids": [
-        "MIF-116",
-        "MIF-106",
-        "MIF-136",
-        "MIF-103"
-      ],
-      "banner": "Make it or fail?",
-      "rules": [
-        "Do they make it, or do they stack it?",
-        "Two options, so back yourself"
-      ],
-      "vo": "Round seven. Make It or Fail. More brave people. More bad ideas."
-    },
-    {
-      "type": "selfie",
-      "title": "Selfie",
-      "file": "selfies.json",
-      "skip": 1,
-      "take": 1,
-      "rules": [
-        "Your phone opens the camera",
-        "Do the prompt. Commit to it.",
-        "Claude picks a winner and its word is final",
-        "The winner gets 25 chips from the bank"
-      ],
-      "vo": "Round eight. Selfie! You know how this works. Faces on."
-    },
-    {
-      "type": "clips",
-      "title": "What Happens Next",
-      "ids": [
-        "WHN-127",
-        "WHN-139",
-        "WHN-117"
-      ],
-      "banner": "What happens next?",
-      "rules": [
-        "The clip freezes right before it all goes off",
-        "Bet on what happens next",
-        "The fewer of you who call it, the more it pays"
-      ],
-      "vo": "Round nine. One last What Happens Next. If you've been saving your chips, this is what you were saving them for."
+     "no": 8,
+     "name": "Sheephavenbaystory",
+     "odds": 18,
+     "price": "18/1",
+     "jockey": "Adam Farragher",
+     "form": "Still looking for her first win",
+     "silk": {
+      "b": "#1a2146",
+      "s": "#fffaf0",
+      "k": "#e0312e"
+     }
     }
-  ]
+   ],
+   "vo": "Round three. The Race! And this one really happened. Brighton, summer twenty twenty-five. Eight runners, and one of the maddest finishes you'll ever see. Pick your horse."
+  },
+  {
+   "type": "blur",
+   "title": "Mystery Picture",
+   "ids": [
+    "PIC-01",
+    "PIC-02",
+    "PIC-03"
+   ],
+   "rules": [
+    "It starts as a blur and slowly comes into focus",
+    "Call it early and it pays three times your bet",
+    "Leave it late and it only pays evens"
+   ],
+   "vo": "Round four. Mystery Picture! It starts as a blur and slowly comes into focus. Call it early, and it pays three times your bet."
+  },
+  {
+   "type": "clips",
+   "title": "Make It or Fail",
+   "ids": [
+    "MIF-203",
+    "MIF-202",
+    "MIF-201"
+   ],
+   "banner": "Make it or fail?",
+   "rules": [
+    "Do they make it, or do they stack it?",
+    "Two options, so back yourself"
+   ],
+   "vo": "Round five. Make It or Fail! Somebody's about to try something. Do they pull it off, or do they stack it?"
+  },
+  {
+   "type": "selfie",
+   "title": "Selfie",
+   "file": "selfies.json",
+   "skip": 0,
+   "take": 1,
+   "rules": [
+    "Your phone opens the camera",
+    "Do the prompt. Commit to it.",
+    "Claude picks a winner and its word is final",
+    "The winner gets 25 chips from the bank"
+   ],
+   "vo": "Round six. Selfie! Your phone's about to open its camera. Do whatever it tells you. Claude picks the winner, and Claude cannot be bribed."
+  },
+  {
+   "type": "roulette",
+   "title": "Roulette",
+   "rules": [
+    "Pick five numbers",
+    "The wheel spins three times on the same five",
+    "Every hit pays three times your bet"
+   ],
+   "vo": "Round seven. Roulette! Pick five numbers. Three spins, same five. Every hit pays three times your bet."
+  },
+  {
+   "type": "clips",
+   "title": "What Happens Next",
+   "ids": [
+    "WHN-206",
+    "WHN-204",
+    "WHN-208"
+   ],
+   "banner": "What happens next?",
+   "rules": [
+    "The clip freezes right before it all goes off",
+    "Pick what happens next and bet on it",
+    "The fewer of you who get it, the more it pays"
+   ],
+   "vo": "Round eight. What Happens Next is back, and the clips haven't got any more sensible."
+  },
+  {
+   "type": "quickfire",
+   "title": "Quick Fire",
+   "ids": [
+    "QF-04",
+    "QF-05",
+    "QF-06"
+   ],
+   "rules": [
+    "You see the subject and you bet",
+    "Then the question drops",
+    "15 seconds, tap to answer, no take-backs"
+   ],
+   "vo": "Round nine. Quick Fire again. Same rules, harder questions."
+  },
+  {
+   "type": "hilo",
+   "title": "Higher or Lower",
+   "rules": [
+    "Will the next card be higher or lower?",
+    "Every right call bumps up your winnings",
+    "Take the money any time. One wrong and it's gone"
+   ],
+   "vo": "Round ten. Higher or Lower! Every right call is worth more. You can take the money any time. But you won't, will you."
+  },
+  {
+   "type": "clips",
+   "title": "What Happens Next",
+   "ids": [
+    "WHN-205",
+    "WHN-209",
+    "WHN-207"
+   ],
+   "banner": "What happens next?",
+   "rules": [
+    "The clip freezes right before it all goes off",
+    "Pick what happens next and bet on it",
+    "The fewer of you who get it, the more it pays"
+   ],
+   "vo": "Round eleven. One last What Happens Next. If you've been saving your chips, this is what you were saving them for."
+  }
+ ]
 }

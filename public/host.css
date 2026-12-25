@@ -72,6 +72,7 @@ body[data-phase=round] #content { overflow: visible; } body[data-phase=round] #w
 #frame .pic { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; transition: filter .6s; }
 #video { width: 100%; height: 100%; object-fit: contain; display: none; background: #000; }
 #yt { position: absolute; left: 0; right: 0; top: -76px; bottom: -76px; display: none; pointer-events: none; } #yt iframe, #yt > div { width: 100%; height: 100%; border: 0; display: block; }
+body.advert #yt { top: 0; bottom: 0; pointer-events: auto; } #adnote { position: fixed; z-index: 6; left: 50%; top: calc(1.6 * var(--u)); translate: -50%; padding: calc(.7 * var(--u)) calc(1.8 * var(--u)); border-radius: 99px; background: rgba(18,11,32,.9); color: #fffaf0; font-weight: 700; font-size: calc(1.5 * var(--u)); }
 #frame[data-mode=file] #video, #frame[data-mode=yt] #yt { display: block; }
 #frame.away { opacity: 0; pointer-events: none; transition: opacity .2s; }
 #frame.dock .pic { filter: brightness(.55) saturate(.75); }

@@ -23,17 +23,18 @@ const NO_OPEN = args.includes('--no-open') || IN_CLOUD;
 const MAX_PLAYERS = 12;
 
 const DEFAULTS = {
-  port: 7777, buyInPounds: 5, startingChips: 100, ante: 5, multiplierCap: 3, betSeconds: 45,
+  port: 7777, buyInPounds: 5, startingChips: 100, ante: 5, multiplierCap: 3, betSeconds: 30,
   minMultiplier: 0.5,         // being right always pays at least half your stake, even when everyone called it
-  autoFlow: true,             // the game moves itself along; the host just presses "Next clip"
-  introSeconds: 6,            // clip title card before the video rolls
-  revealCountdownSeconds: 4,  // "Bets are in" countdown before the reveal
+  autoFlow: true,             // the game runs itself from start to finish; the dealer can still hold it or skip on
+  introSeconds: 3.5,          // clip title card before the video rolls
+  revealCountdownSeconds: 3,  // "Bets are in" countdown before the reveal
   judgeReviewSeconds: 10,     // time to veto the AI judge before it pays out
-  resultsSeconds: 9,          // results on screen before the chip count
-  roundCardSeconds: 9,        // "Round 2: What Happens Next" title card
-  quizBetSeconds: 20,         // Quick Fire: bet on the subject before you see the question
+  resultsSeconds: 6,          // results on screen before it moves on
+  countSeconds: 7,            // the chip count at the end of each round
+  roundCardSeconds: 7,        // "Round 2: What Happens Next" title card
+  quizBetSeconds: 15,         // Quick Fire: bet on the subject before you see the question
   quizAnswerSeconds: 15,      // Quick Fire: answer time once the question drops
-  quizResultsSeconds: 8,      // Quick Fire: answer on screen, then straight to the next question
+  quizResultsSeconds: 6,      // Quick Fire: answer on screen, then straight to the next question
   quizBetCap: 20,             // Quick Fire: most you can bet on one question
   selfieSeconds: 75,          // Selfie: time to take and send the photo
   selfiePrize: 25,            // Selfie: the bank pays the winner this much
@@ -42,9 +43,25 @@ const DEFAULTS = {
   bjPlaySeconds: 25,          // Fast Blackjack: time to hit or stand
   bjBetCap: 25,               // Fast Blackjack: most you can bet on the hand
   bjCardSeconds: 5,           // Fast Blackjack: the quick title card
-  raceBetSeconds: 45,         // The Race: time to pick a horse and back it
+  raceBetSeconds: 45,         // The Race: time to read the card, pick a horse and back it
   raceBetCap: 20,             // The Race: most you can put on a horse
+  houseLoan: 20,              // anyone who goes bust gets this at the end of the round (0 = they're out)
+  raceMaxWin: 100,            // The Race: the house limit, so one outsider can't end the night
   raceSeconds: 25,            // The Race: how long the winner takes to get round
+  rlBetSeconds: 40,           // Roulette: time to pick your five numbers
+  rlBetCap: 20,               // Roulette: most you can bet
+  rlSpins: 3,                 // Roulette: spins on the same five numbers
+  rlPays: 3,                  // Roulette: what one hit pays, times your stake
+  rlSpinSeconds: 7,           // Roulette: how long the ball rolls
+  rlShowSeconds: 2.6,         // Roulette: time to enjoy where it landed
+  hlBetSeconds: 15,           // Higher or Lower: time to bet
+  hlBetCap: 20,               // Higher or Lower: most you can bet
+  hlTurnSeconds: 10,          // Higher or Lower: time to call each card
+  hlFlipSeconds: 2.8,         // Higher or Lower: the card turns over
+  hlPays: [0.5, 1, 2, 3, 5],  // Higher or Lower: winnings after 1, 2, 3, 4 and 5 right, times your stake
+  blurSeconds: 20,            // Mystery picture: how long it takes to come into focus
+  blurBetCap: 20,             // Mystery picture: most you can bet
+  blurTop: 3,                 // Mystery picture: what an instant answer pays, sliding down to 1 as it clears
   cheeseWin: 3,               // Say Cheese: cheeses for the best photo
   cheeseSecond: 1,            // Say Cheese: cheeses for the runner-up
   cheeseFast: 2,              // Say Cheese: bonus for the first proper photo in, on the timed round
@@ -111,7 +128,7 @@ function normClip(c, i) {
     file: String(c.file || ''),
     yt: /^[\w-]{11}$/.test(c.yt || '') ? c.yt : '', // plays through YouTube's own player instead of a file
     credit: String(c.credit || ''),
-    aspect: Number(c.aspect) || null,
+    aspect: Number(c.aspect) || null, len: Number(c.len) || null,
     title: String(c.title || c.hint || c.id || ''),
     source: c.source || '',
     in: parseTime(c.in) || 0,
@@ -140,6 +157,33 @@ function normQuestion(q, i) {
     finale: false,
   };
 }
+function normPicture(x, i) { // a blurred picture that comes into focus
+  return {
+    kind: 'blur', type: 'choice',
+    id: String(x.id || `PIC-${pad2(i + 1)}`),
+    category: String(x.category || 'Mystery picture'), title: String(x.answerText || x.category || ''), caption: String(x.category || 'Mystery picture'),
+    question: String(x.question || 'What are you looking at?'),
+    options: Array.isArray(x.options) ? x.options.map(String).slice(0, 4) : [], answer: Number.isInteger(x.answer) ? x.answer : 0,
+    fact: String(x.fact || ''), focus: String(x.focus || '50% 50%'),
+    image: x.image && x.image.file ? { file: String(x.image.file), aspect: Number(x.image.aspect) || 1, credit: String(x.image.credit || ''), alt: '' } : null,
+    finale: false,
+  };
+}
+function normRace(raw, id) { // the cartoon race makes up its own result; a real one has footage and a result that's already in the books
+  const video = raw.video && /^[\w-]{11}$/.test(raw.video.yt || '') ? raw.video : null;
+  const runners = (Array.isArray(raw.runners) ? raw.runners : []).slice(0, 12).map((x, i) => ({
+    name: String(x.name || `Horse ${i + 1}`), odds: Math.max(0.1, Math.min(100, Number(x.odds) || 3)), form: String(x.form || ''),
+    price: String(x.price || `${Number(x.odds) || 3}/1`), no: Number(x.no) || i + 1, jockey: String(x.jockey || ''), silk: x.silk && typeof x.silk === 'object' ? x.silk : null,
+  }));
+  if (runners.length < 2) return null;
+  const item = { kind: 'race', type: 'choice', id, title: String(raw.race || 'The Race'), caption: String(raw.race || 'The Race'), about: String(raw.about || ''), story: String(raw.story || ''), runners, options: runners.map(x => x.name), finale: false };
+  if (video) {
+    const order = (Array.isArray(raw.result) ? raw.result : []).map(no => runners.findIndex(r => r.no === no)).filter(i => i >= 0);
+    for (let i = 0; i < runners.length; i++) if (!order.includes(i)) order.push(i);
+    Object.assign(item, { yt: video.yt, in: parseTime(video.in) || 0, out: parseTime(video.out), aspect: Number(video.aspect) || 16 / 9, len: Number(video.len) || null, credit: String(video.credit || ''), result: order, faded: Math.max(0, Number(raw.faded) || 0) });
+  }
+  return item;
+}
 function normSelfie(x, i) {
   return {
     kind: 'selfie', type: 'selfie',
@@ -162,30 +206,31 @@ function loadClips() {
     const segs = show && Array.isArray(show.segments) && show.segments.length ? show.segments : [{ type: 'clips', title: 'What Happens Next' }];
     const items = []; const segList = []; theme = show && show.theme === 'cheese' ? 'cheese' : 'casino';
     for (const raw of segs) {
-      const type = ['clips', 'quickfire', 'selfie', 'blackjack', 'race'].includes(raw.type) ? raw.type : 'clips';
+      const type = ['clips', 'quickfire', 'selfie', 'blackjack', 'race', 'roulette', 'hilo', 'blur'].includes(raw.type) ? raw.type : 'clips';
       let list = [];
       if (type === 'clips') {
         const exclude = new Set(raw.exclude || []);
         if (Array.isArray(raw.ids)) list = raw.ids.map(id => allClips.find(c => c.id === id)).filter(Boolean);
         else list = allClips.filter(c => !raw.round || c.round === raw.round);
         list = list.filter(c => !exclude.has(c.id)).map(c => Object.assign({}, c));
-      } else if (type === 'quickfire') list = readList(raw.file || 'quickfire.json').map(normQuestion);
+      } else if (type === 'quickfire') { list = readList(raw.file || 'quickfire.json').map(normQuestion); if (Array.isArray(raw.ids)) list = raw.ids.map(id => list.find(q => q.id === id)).filter(Boolean); }
       else if (type === 'blackjack') list = Array.from({ length: Math.max(1, Math.min(5, Number(raw.hands) || 1)) }, (_, i) => ({ kind: 'blackjack', type: 'blackjack', id: `BJ-${segList.length + 1}-${i + 1}`, caption: 'Fast Blackjack', finale: false }));
-      else if (type === 'race') {
-        const runners = (Array.isArray(raw.runners) ? raw.runners : []).slice(0, 8).map((x, i) => ({ name: String(x.name || `Horse ${i + 1}`), odds: Math.max(1, Math.min(20, Number(x.odds) || 3)), form: String(x.form || '') }));
-        if (runners.length >= 2) list = [{ kind: 'race', type: 'choice', id: `RACE-${segList.length + 1}`, title: String(raw.race || 'The Race'), caption: String(raw.race || 'The Race'), runners, options: runners.map(x => x.name), finale: false }];
-      } else list = (Array.isArray(raw.photos) ? raw.photos : readList(raw.file || 'selfies.json')).map(normSelfie);
+      else if (type === 'race') { const it = normRace(raw, `RACE-${segList.length + 1}`); if (it) list = [it]; }
+      else if (type === 'roulette') list = [{ kind: 'roulette', type: 'roulette', id: `RL-${segList.length + 1}`, title: 'Roulette', caption: 'Roulette', finale: false }];
+      else if (type === 'hilo') list = [{ kind: 'hilo', type: 'hilo', id: `HL-${segList.length + 1}`, title: 'Higher or Lower', caption: 'Higher or Lower', finale: false }];
+      else if (type === 'blur') list = (Array.isArray(raw.pictures) ? raw.pictures : readList(raw.file || 'pictures.json')).map(normPicture).filter(x => !raw.ids || raw.ids.includes(x.id));
+      else list = (Array.isArray(raw.photos) ? raw.photos : readList(raw.file || 'selfies.json')).map(normSelfie);
       if (Number.isInteger(raw.skip) && raw.skip > 0) list = list.slice(raw.skip);
       if (Number.isInteger(raw.take) && raw.take > 0) list = list.slice(0, raw.take);
       if (!list.length) continue;
       const segIndex = segList.length;
-      const title = String(raw.title || (type === 'quickfire' ? 'Quick Fire' : type === 'selfie' ? 'Selfie' : type === 'blackjack' ? 'Fast Blackjack' : type === 'race' ? 'The Race' : list[0].round));
+      const title = String(raw.title || (type === 'quickfire' ? 'Quick Fire' : type === 'selfie' ? 'Selfie' : type === 'blackjack' ? 'Fast Blackjack' : type === 'race' ? 'The Race' : type === 'roulette' ? 'Roulette' : type === 'hilo' ? 'Higher or Lower' : type === 'blur' ? 'Mystery Picture' : list[0].round));
       const interlude = type === 'blackjack';
       const roundNo = interlude ? null : segList.filter(x => !x.interlude).length + 1;
       segList.push({
         index: segIndex, type, title, interlude, roundNo, vo: String(raw.vo || ''),
         mode: String(raw.mode || ''), seconds: Math.max(0, Number(raw.seconds) || 0),
-        scene: theme === 'cheese' ? `c${(roundNo - 1) % 5 + 1}` : { clips: /fail/i.test(title) ? 'aurora' : 'cinema', quickfire: 'fire', selfie: 'booth', blackjack: 'felt', race: 'race' }[type],
+        scene: theme === 'cheese' ? `c${(roundNo - 1) % 5 + 1}` : { clips: /fail/i.test(title) ? 'aurora' : 'cinema', quickfire: 'fire', selfie: 'booth', blackjack: 'felt', race: 'race', roulette: 'felt', hilo: 'felt', blur: 'velvet' }[type],
         banner: String(raw.banner || (type === 'clips' ? 'What happens next?' : '')),
         rules: Array.isArray(raw.rules) ? raw.rules.map(String).slice(0, 4) : interlude ? ['One hand each, all against the dealer', 'Blackjack pays 3 to 2', `Max ${config.bjBetCap} chips`] : [],
         from: items.length, count: list.length,
@@ -239,6 +284,9 @@ function freshGame(keepPlayers) {
     selfie: null,     // selfie round: the judge's verdict
     bj: null,         // blackjack: the shoe, the dealer and everyone's hand
     race: null,       // the race: seed, finishing order and when it's off
+    rl: null,         // roulette: the spins
+    hl: null,         // higher or lower: the cards and who's still in
+    askAt: 0,         // when the question or the picture went up, for paying out on speed
   };
 }
 
@@ -246,10 +294,10 @@ let game = null;
 game = (!FRESH && readJSON(STATE_FILE, null)) || freshGame(false);
 if (!game.players) game = freshGame(false);
 // If the server restarted mid-clip, park the game on that clip's intro so the host can replay it.
-if (['playing', 'betting', 'closed', 'revealing', 'judging', 'asking', 'snapping', 'selfie-judging', 'gallery', 'round', 'bj-play', 'bj-dealer', 'racing'].includes(game.phase)) {
+if (['playing', 'betting', 'closed', 'revealing', 'judging', 'asking', 'snapping', 'selfie-judging', 'gallery', 'round', 'bj-play', 'bj-dealer', 'racing', 'spinning', 'hl-pick', 'hl-flip'].includes(game.phase)) {
   game.phase = 'intro'; game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.betDeadline = null;
 }
-game.snapped = {}; game.selfie = null; game.bj = null; game.race = null;
+game.snapped = {}; game.selfie = null; game.bj = null; game.race = null; game.rl = null; game.hl = null;
 game.autoAt = null; game.autoLabel = null;
 if (!game.judgeNotes) game.judgeNotes = {};
 loadClips();
@@ -274,6 +322,9 @@ function betLimits(chips, clip) {
   if (clip && clip.kind === 'quiz') max = Math.min(max, config.quizBetCap);
   if (clip && clip.kind === 'blackjack') max = Math.min(max, config.bjBetCap, Math.floor(chips / 2) || 1); // room to double
   if (clip && clip.kind === 'race') max = Math.min(max, config.raceBetCap);
+  if (clip && clip.kind === 'roulette') max = Math.min(max, config.rlBetCap);
+  if (clip && clip.kind === 'hilo') max = Math.min(max, config.hlBetCap);
+  if (clip && clip.kind === 'blur') max = Math.min(max, config.blurBetCap);
   if (max < min) max = min;
   return { min, max };
 }
@@ -314,11 +365,25 @@ function settle() {
   game.lastResult.kind = clip.kind;
   game.roundsPlayed += 1;
   game.phase = 'results';
-  if (clip.kind === 'quiz' && !lastOfSegment()) {
-    scheduleAuto(config.quizResultsSeconds, 'Next question', () => { if (game.phase === 'results') nextItem(); });
-  } else {
-    scheduleAuto(clip.kind === 'quiz' ? config.quizResultsSeconds : config.resultsSeconds, 'Chip count', () => { if (game.phase === 'results') game.phase = 'leaderboard'; });
-  }
+  afterResults(clip.kind === 'quiz' ? config.quizResultsSeconds : config.resultsSeconds);
+}
+// where to go once everyone's seen the result: the next clip or question if there's more of this round, otherwise the chip count
+function afterResults(seconds) {
+  if (lastOfSegment()) scheduleAuto(seconds, theme === 'cheese' ? 'Cheese count' : 'Chip count', () => { if (game.phase === 'results') toCount(); });
+  else scheduleAuto(seconds, { quiz: 'Next question', selfie: theme === 'cheese' ? 'Next photo' : 'Next prompt', blur: 'Next picture' }[currentClip().kind] || 'Next clip', () => { if (game.phase === 'results') nextItem(); });
+}
+// nobody sits out the rest of the night: anyone who's skint gets a few chips off the house at the end of the round
+function lend() {
+  if (theme === 'cheese' || !(config.houseLoan > 0) || game.clipIndex + 1 >= clips.length) return [];
+  const skint = playersInOrder().filter(p => p.chips <= 0);
+  for (const p of skint) p.chips = config.houseLoan;
+  return skint.map(p => p.name);
+}
+function toCount() {
+  game.phase = 'leaderboard';
+  const last = game.clipIndex + 1 >= clips.length; const lent = lend();
+  if (lent.length && game.lastResult) game.lastResult.highlights = [{ kind: 'loan', text: `The house slips ${lent.length > 1 ? `${lent.slice(0, -1).join(', ')} and ${lent[lent.length - 1]} ${config.houseLoan} chips each` : `${lent[0]} ${config.houseLoan} chips`}. Merry Christmas` }, ...(game.lastResult.highlights || []).filter(x => x.kind !== 'bust')].slice(0, 3);
+  scheduleAuto(config.countSeconds + (last ? 1 : 0), last ? 'The winner' : 'Next round', () => { if (game.phase === 'leaderboard') nextItem(); });
 }
 
 // pop-up cards for the chip count: who's leading, who called it, who's in trouble
@@ -607,16 +672,14 @@ function crownCheese(pid) {
   if (quick && quick !== pid) cards.push({ kind: 'win', text: `${game.players[quick].name} was quickest off the mark` });
   game.lastResult = { kind: 'selfie', clipId: item.id, right: 1, wrong: Math.max(0, sv.entries.length - 1), raw: 0, multiplier: 0, capped: false, correctText: `${p.name} wins it`, correctIndex: null, reason: sv.reason, winner: pid, prize: config.cheeseWin * x, rows, beforeChips, highlights: cards };
   game.roundsPlayed += 1; game.phase = 'results';
-  if (lastOfSegment()) scheduleAuto(config.resultsSeconds, 'Cheese count', () => { if (game.phase === 'results') game.phase = 'leaderboard'; });
-  else scheduleAuto(config.resultsSeconds, 'Next photo', () => { if (game.phase === 'results') nextItem(); });
+  afterResults(config.resultsSeconds + 2);
 }
 // the paintings: out of copyright, fetched from Wikimedia Commons once and kept in memory. A copy in public/cheese/ wins if there is one.
 const COMMONS = (process.env.COMMONS_BASE_URL || 'https://commons.wikimedia.org').replace(/\/$/, '');
 const refUrl = (item) => `${COMMONS}/wiki/Special:FilePath/${encodeURIComponent(item.image.file)}?width=960`;
 const refCache = {};
 function refImage(item) {
-  const own = path.join(PUBLIC_DIR, 'cheese', `${item.id}.jpg`);
-  if (fs.existsSync(own)) return Promise.resolve(fs.readFileSync(own));
+  for (const dir of ['cheese', 'pictures']) { const own = path.join(PUBLIC_DIR, dir, `${item.id}.jpg`); if (fs.existsSync(own)) return Promise.resolve(fs.readFileSync(own)); }
   if (!refCache[item.id]) refCache[item.id] = fetch(refUrl(item), { headers: { 'User-Agent': 'AwayInAWager/1.0 (https://github.com/jak2222/away-in-a-wager)' }, signal: AbortSignal.timeout(15000) })
     .then(async (r) => { if (!r.ok || !/jpeg/.test(r.headers.get('content-type') || '')) throw new Error(`Commons ${r.status}`); return Buffer.from(await r.arrayBuffer()); })
     .catch((e) => { console.error('Painting didn\'t load:', e.message); delete refCache[item.id]; return null; });
@@ -641,7 +704,7 @@ function crown(pid) {
   };
   game.roundsPlayed += 1;
   game.phase = 'results';
-  scheduleAuto(config.resultsSeconds, 'Chip count', () => { if (game.phase === 'results') game.phase = 'leaderboard'; });
+  afterResults(config.resultsSeconds);
 }
 
 // ---------------------------------------------------------------- Fast Blackjack
@@ -649,9 +712,9 @@ function crown(pid) {
 // Dealer stands on all 17s. Blackjack pays 3:2, a win 1:1, a push gets your stake back. You can double on your first two cards.
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const SUITS = ['♠', '♥', '♦', '♣'];
-function newShoe() {
+function newShoe(decks = 4) {
   const shoe = [];
-  for (let d = 0; d < 4; d++) for (const s of SUITS) for (const r of RANKS) shoe.push({ r, s });
+  for (let d = 0; d < decks; d++) for (const s of SUITS) for (const r of RANKS) shoe.push({ r, s });
   for (let i = shoe.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [shoe[i], shoe[j]] = [shoe[j], shoe[i]]; }
   return shoe;
 }
@@ -760,7 +823,7 @@ function bjSettle() {
   game.roundsPlayed += 1;
   game.phase = 'results';
   const last = game.clipIndex + 1 >= clips.length;
-  scheduleAuto(config.resultsSeconds + 2, last ? 'Chip count' : 'Next round', () => { if (game.phase === 'results') { if (last) game.phase = 'leaderboard'; else nextItem(); } });
+  scheduleAuto(config.resultsSeconds + 2, last ? 'Chip count' : 'Next round', () => { if (game.phase === 'results') { if (last) toCount(); else nextItem(); } });
 }
 function bjView(viewerPid) {
   const bj = game.bj; if (!bj) return null;
@@ -791,6 +854,11 @@ function raceOff() {
     const pool = spare.length ? spare : clip.runners.map((_, i) => i);
     game.bets[p.id] = { answer: pool[crypto.randomInt(pool.length)], amount: betLimits(p.chips, clip).min, auto: true };
   }
+  if (clip.yt) { // real footage: the telly plays it and says when it's over. This is only here in case the video never turns up
+    game.race = { video: true, order: clip.result, offAt: Date.now() }; game.phase = 'racing';
+    raceStop(); raceTimer = setTimeout(() => { if (game.phase === 'racing' && game.race) { settleRace(); broadcast(); } }, ((clip.out || clip.in + 120) - clip.in + 45) * 1000);
+    return;
+  }
   const seed = crypto.randomBytes(4).readUInt32LE(0);
   const order = Race.draw(clip.runners, () => crypto.randomInt(2 ** 32) / 2 ** 32);
   const run = Race.build(seed, order, config.raceSeconds);
@@ -807,29 +875,146 @@ function settleRace() {
   const rows = [];
   for (const p of playersInOrder()) {
     const bet = game.bets[p.id]; if (!bet) continue;
-    const pos = place(bet.answer); const delta = pos === 1 ? bet.amount * clip.runners[bet.answer].odds : pos === 2 ? 0 : -bet.amount;
+    const pos = place(bet.answer); const delta = pos === 1 ? Math.min(config.raceMaxWin, Math.max(1, Math.round(bet.amount * clip.runners[bet.answer].odds))) : pos === 2 ? 0 : -bet.amount;
     p.chips = Math.max(0, p.chips + delta);
     rows.push({ pid: p.id, name: p.name, answer: bet.answer, amount: bet.amount, auto: !!bet.auto, correct: pos === 1, place: pos, before: beforeChips[p.id], delta, after: p.chips, note: bet.auto ? 'Picked by the stable lad' : '' });
   }
   rows.sort((a, b) => a.place - b.place);
   const wins = rows.filter(x => x.delta > 0); const winner = clip.runners[order[0]];
   const cards = highlights(rows, beforeChips, wins.length, rows.filter(x => x.delta < 0).length).filter(x => ['lead', 'bust', 'low'].includes(x.kind));
-  cards.unshift(wins.length ? { kind: 'win', text: `${wins.map(x => x.name).join(' and ')} had ${winner.name} at ${winner.odds}/1 (+${wins[0].delta})` } : { kind: 'bank', text: `${winner.name} won and nobody was on it` });
+  cards.unshift(wins.length ? { kind: 'win', text: `${wins.map(x => x.name).join(' and ')} had ${winner.name} at ${winner.price} (+${wins[0].delta})` } : { kind: 'bank', text: `${winner.name} won and nobody was on it` });
   game.lastResult = {
     kind: 'race', clipId: clip.id, right: wins.length, wrong: rows.filter(x => x.delta < 0).length, raw: 0, multiplier: winner.odds, capped: false,
     correctText: winner.name, correctIndex: order[0], order, rows, beforeChips, highlights: cards.slice(0, 3),
   };
   game.roundsPlayed += 1;
   game.phase = 'results';
-  scheduleAuto(config.resultsSeconds + 3, 'Chip count', () => { if (game.phase === 'results') game.phase = 'leaderboard'; });
+  afterResults(config.resultsSeconds + 3);
 }
 function raceView(pid) {
   const clip = currentClip(); if (!clip || clip.kind !== 'race') return null;
   const shared = horsesShared();
   return {
+    video: !!clip.yt,
     shared, owners: clip.runners.map((_, i) => Object.entries(game.bets).filter(([, b]) => b.answer === i).map(([id]) => ({ pid: id === pid || !pid ? id : undefined, me: id === pid, name: (game.players[id] || { name: '?' }).name }))),
-    run: game.race && ['racing', 'results'].includes(game.phase) ? { seed: game.race.seed, order: game.race.order, length: game.race.length, offAt: game.race.offAt } : null,
+    run: game.race && !game.race.video && ['racing', 'results'].includes(game.phase) ? { seed: game.race.seed, order: game.race.order, length: game.race.length, offAt: game.race.offAt } : null,
   };
+}
+
+// ---------------------------------------------------------------- Roulette
+// One stake, five numbers each, and the wheel spins three times on the same five. Every hit pays; no hits at all and the stake's gone.
+// A single zero, like any decent table. Nobody has to have numbers to themselves.
+const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+let rlTimer = null;
+function rlStop() { clearTimeout(rlTimer); rlTimer = null; }
+function fiveNumbers() { return shuffle(WHEEL.slice()).slice(0, 5).sort((a, b) => a - b); }
+function rlOpen() {
+  const clip = currentClip();
+  for (const p of activePlayers()) if (!game.bets[p.id]) game.bets[p.id] = { answer: fiveNumbers(), amount: betLimits(p.chips, clip).min, auto: true }; // the croupier picks for the slow ones
+  game.rl = { spins: [], landed: 0, hits: Object.fromEntries(Object.keys(game.bets).map(id => [id, 0])) };
+  game.phase = 'spinning';
+  rlSpin();
+}
+function rlSpin() {
+  const rl = game.rl; rlStop();
+  rl.spins.push({ n: crypto.randomInt(37), at: Date.now(), seconds: config.rlSpinSeconds });
+  rlTimer = setTimeout(() => {
+    if (game.phase !== 'spinning' || game.rl !== rl) return;
+    const n = rl.spins[rl.spins.length - 1].n; rl.landed = rl.spins.length;
+    for (const [id, b] of Object.entries(game.bets)) if (b.answer.includes(n)) rl.hits[id] = (rl.hits[id] || 0) + 1;
+    broadcast();
+    rlTimer = setTimeout(() => { if (game.phase !== 'spinning' || game.rl !== rl) return; if (rl.landed < config.rlSpins) rlSpin(); else rlSettle(); broadcast(); }, config.rlShowSeconds * 1000);
+  }, config.rlSpinSeconds * 1000);
+}
+function rlSettle() { // also the "skip to the payout" button, so make sure every spin's been spun
+  rlStop(); const rl = game.rl;
+  if (rl.landed < rl.spins.length) { const n = rl.spins[rl.spins.length - 1].n; rl.landed = rl.spins.length; for (const [id, b] of Object.entries(game.bets)) if (b.answer.includes(n)) rl.hits[id]++; }
+  while (rl.spins.length < config.rlSpins) { const n = crypto.randomInt(37); rl.spins.push({ n, at: Date.now(), seconds: 0 }); rl.landed++; for (const [id, b] of Object.entries(game.bets)) if (b.answer.includes(n)) rl.hits[id]++; }
+  payTable('roulette', (id, bet) => { const n = rl.hits[id] || 0; return { delta: n ? n * config.rlPays * bet.amount : -bet.amount, answer: n ? `${n} hit${n > 1 ? 's' : ''}` : 'No hits', note: bet.auto ? 'The croupier picked for them' : '' }; },
+    (rows) => { const top = rows.filter(r => r.delta > 0); return top.length ? { kind: 'win', text: `${top[0].name} hit ${rl.hits[top[0].pid] === 1 ? 'one' : rl.hits[top[0].pid] === 2 ? 'two' : 'all three'} (+${top[0].delta})` } : { kind: 'bank', text: 'Three spins and not one hit. The house loves you' }; },
+    rl.spins.map(x => x.n).join(', '));
+}
+function rlView(pid) {
+  const rl = game.rl; if (!rl) return null; const host = pid === undefined;
+  return {
+    of: config.rlSpins, landed: rl.landed, wheel: host ? WHEEL : undefined,
+    spins: rl.spins.map((x, i) => (host || i < rl.landed ? { n: x.n, at: x.at, seconds: x.seconds } : { at: x.at, seconds: x.seconds })),
+    hits: host ? rl.hits : rl.hits[pid] || 0,
+  };
+}
+
+// ---------------------------------------------------------------- Higher or Lower
+// Everybody calls the same run of cards. Each right call bumps up what you'd win, and you can take the money any time after the first.
+// Get one wrong and the stake's gone. The same number twice counts as right, whichever way you called it. Aces are high.
+let hlTimer = null;
+function hlStop() { clearTimeout(hlTimer); hlTimer = null; }
+const hlRank = (c) => (c.r === 'A' ? 14 : RANKS.indexOf(c.r) + 1);
+function hlOpen() {
+  const inPlay = playersInOrder().filter(p => game.bets[p.id] && !game.bets[p.id].sitout && game.bets[p.id].amount);
+  const shoe = newShoe(1); let i = shoe.findIndex(c => hlRank(c) >= 4 && hlRank(c) <= 11); if (i < 0) i = 0; // never open on something with an obvious answer
+  game.hl = { shoe, cards: shoe.splice(i, 1), hands: Object.fromEntries(inPlay.map(p => [p.id, { status: 'in', right: 0, pick: null }])), order: inPlay.map(p => p.id) };
+  if (!inPlay.length) return hlSettle();
+  hlTurn();
+}
+const hlIn = () => game.hl.order.filter(id => game.players[id] && game.hl.hands[id].status === 'in');
+function hlTurn() {
+  hlStop(); for (const id of game.hl.order) game.hl.hands[id].pick = null;
+  game.phase = 'hl-pick'; game.betTotal = config.hlTurnSeconds; game.betDeadline = Date.now() + config.hlTurnSeconds * 1000;
+  hlTimer = setTimeout(() => { if (game.phase === 'hl-pick') { hlFlip(); broadcast(); } }, config.hlTurnSeconds * 1000 + 300);
+}
+function hlMove(pid, move) {
+  const hand = game.hl && game.hl.hands[pid]; if (!hand) throw new Error('You\'re not in this one'); if (hand.status !== 'in') throw new Error('You\'re done for this round'); if (hand.pick) throw new Error('Already called');
+  if (move === 'bank') { if (!hand.right) throw new Error('Get one right first'); hand.status = 'banked'; }
+  else if (move === 'higher' || move === 'lower') hand.pick = move; else throw new Error('Higher or lower?');
+  if (hlIn().every(id => game.hl.hands[id].pick)) hlFlip();
+}
+function hlFlip() {
+  hlStop(); const hl = game.hl; game.betDeadline = null;
+  for (const id of hlIn()) if (!hl.hands[id].pick) hl.hands[id].status = hl.hands[id].right ? 'banked' : 'asleep'; // nodded off: keep what you've won, or have your stake back
+  const live = hlIn(); if (!live.length) return hlSettle();
+  const was = hl.cards[hl.cards.length - 1], card = hl.shoe.pop(); hl.cards.push(card); const d = hlRank(card) - hlRank(was);
+  for (const id of live) { const x = hl.hands[id]; if (d === 0 || (d > 0) === (x.pick === 'higher')) { x.right++; if (x.right >= config.hlPays.length) x.status = 'cleared'; } else x.status = 'out'; }
+  game.phase = 'hl-flip';
+  hlTimer = setTimeout(() => { if (game.phase !== 'hl-flip' || game.hl !== hl) return; if (hlIn().length) hlTurn(); else hlSettle(); broadcast(); }, config.hlFlipSeconds * 1000);
+}
+const hlWorth = (right, stake) => (right ? Math.max(1, Math.round(config.hlPays[Math.min(right, config.hlPays.length) - 1] * stake)) : 0);
+function hlSettle() {
+  hlStop(); game.betDeadline = null; const hl = game.hl;
+  payTable('hilo', (id, bet) => { const x = hl.hands[id]; if (!x) return null; if (x.status === 'in') x.status = x.right ? 'banked' : 'asleep';
+    return { delta: x.status === 'out' ? -bet.amount : hlWorth(x.right, bet.amount), answer: x.status === 'out' ? `Out on card ${x.right + 1}` : x.status === 'asleep' ? 'Didn\'t call it' : x.status === 'cleared' ? 'Cleared the table' : `Took the money after ${x.right}`, note: '' }; },
+    (rows) => { const c = rows.find(r => hl.hands[r.pid].status === 'cleared'); if (c) return { kind: 'win', text: `${c.name} called all ${config.hlPays.length} (+${c.delta})` }; const w = rows.filter(r => r.delta > 0)[0]; return w ? { kind: 'win', text: `${w.name} got out with +${w.delta}` } : rows.length ? { kind: 'bank', text: 'Greedy, the lot of you. The bank takes it' } : null; }, '');
+}
+function hlView(pid) {
+  const hl = game.hl; if (!hl) return null; const me = pid !== undefined ? hl.hands[pid] : null; const stake = (id) => (game.bets[id] ? game.bets[id].amount : 0);
+  return {
+    cards: hl.cards, pays: config.hlPays,
+    hands: hl.order.filter(id => game.players[id]).map(id => { const x = hl.hands[id]; return { pid: pid === undefined ? id : undefined, me: id === pid, name: game.players[id].name, status: x.status, right: x.right, called: !!x.pick, pick: game.phase === 'hl-flip' || id === pid ? x.pick : null, bet: stake(id), worth: hlWorth(x.right, stake(id)) }; }),
+    next: me ? hlWorth(me.right + 1, stake(pid)) : 0,
+  };
+}
+
+// ---------------------------------------------------------------- the mystery picture: right answers pay by how early you got it
+function settleBlur() {
+  const clip = currentClip(); const total = config.blurSeconds * 1000;
+  payTable('blur', (id, bet) => {
+    const right = bet.answer === clip.answer; const at = Math.max(0, Math.min(total, (bet.at || total) )); const mult = Math.max(1, Math.round((config.blurTop - (config.blurTop - 1) * (at / total)) * 10) / 10);
+    return { delta: right ? Math.round(bet.amount * mult) : -bet.amount, answer: bet.answer, note: right ? `${(at / 1000).toFixed(1)} seconds, so it pays ${mult}×` : bet.answer === null || bet.answer === undefined ? 'Never answered' : '', at };
+  }, (rows) => { const w = rows.filter(r => r.delta > 0).sort((a, b) => a.at - b.at)[0]; return w ? { kind: 'win', text: `${w.name} got it in ${(w.at / 1000).toFixed(1)} seconds` } : { kind: 'bank', text: 'Not one of you. Eyes tested, please' }; }, clip.options[clip.answer], clip.answer);
+}
+
+// pays everyone at the table in one go and puts the results up. `pay` works out one player, `news` picks the headline
+function payTable(kind, pay, news, correctText, correctIndex = null) {
+  const clip = currentClip(); const beforeChips = Object.fromEntries(Object.values(game.players).map(p => [p.id, p.chips])); game.undo = { players: beforeChips }; const rows = [];
+  for (const p of playersInOrder()) {
+    const bet = game.bets[p.id]; if (!bet || bet.sitout) continue; const r = pay(p.id, bet); if (!r) continue;
+    p.chips = Math.max(0, p.chips + r.delta);
+    rows.push(Object.assign({ pid: p.id, name: p.name, amount: bet.amount, auto: !!bet.auto, correct: r.delta > 0, before: beforeChips[p.id], after: p.chips }, r));
+  }
+  rows.sort((a, b) => b.delta - a.delta);
+  const cards = highlights(rows, beforeChips, rows.filter(r => r.delta > 0).length, rows.filter(r => r.delta < 0).length).filter(x => ['lead', 'bust', 'low'].includes(x.kind)); const top = news(rows); if (top) cards.unshift(top);
+  game.lastResult = { kind, clipId: clip.id, right: rows.filter(r => r.delta > 0).length, wrong: rows.filter(r => r.delta < 0).length, raw: 0, multiplier: 0, capped: false, correctText, correctIndex, rows, beforeChips, highlights: cards.slice(0, 3) };
+  game.roundsPlayed += 1; game.phase = 'results';
+  afterResults(config.resultsSeconds + (kind === 'blur' ? 0 : 1));
 }
 
 // ---------------------------------------------------------------- phase changes
@@ -837,7 +1022,7 @@ let betTimer = null;
 function openBets() {
   cancelAuto();
   const clip = currentClip();
-  const secs = clip && clip.kind === 'quiz' ? config.quizBetSeconds : clip && clip.kind === 'blackjack' ? config.bjBetSeconds : clip && clip.kind === 'race' ? config.raceBetSeconds : config.betSeconds;
+  const secs = { quiz: config.quizBetSeconds, blur: config.quizBetSeconds, blackjack: config.bjBetSeconds, race: config.raceBetSeconds, roulette: config.rlBetSeconds, hilo: config.hlBetSeconds }[clip && clip.kind] || config.betSeconds;
   game.bets = {}; game.judgements = {}; game.judgeNotes = {}; game.aiStatus = null; game.lastResult = null;
   game.betTotal = secs;
   game.betDeadline = Date.now() + secs * 1000;
@@ -851,28 +1036,32 @@ function closeBets() {
   game.betDeadline = null;
   if (clip && clip.kind === 'blackjack') return bjDeal(); // no bet, no hand
   if (clip && clip.kind === 'race') return raceOff();
+  if (clip && clip.kind === 'roulette') return rlOpen();
+  if (clip && clip.kind === 'hilo') return hlOpen(); // no bet, no cards
   for (const p of activePlayers()) {       // anyone who didn't lock in pays the ante with no answer
     if (!game.bets[p.id]) game.bets[p.id] = { answer: null, amount: betLimits(p.chips, clip).min, auto: true };
   }
-  if (clip && clip.kind === 'quiz') return openAsking();
+  if (clip && ['quiz', 'blur'].includes(clip.kind)) return openAsking();
   game.phase = 'closed';
   // typed guesses go up on the telly for a laugh, so leave time to read them
   scheduleAuto(config.revealCountdownSeconds + (clip && clip.type === 'open' ? 3 : 0), 'Reveal', () => { if (game.phase === 'closed') game.phase = 'revealing'; });
 }
 // Quick Fire: the question drops once the money's down
 function openAsking() {
-  game.betTotal = config.quizAnswerSeconds;
-  game.betDeadline = Date.now() + config.quizAnswerSeconds * 1000;
+  const secs = currentClip().kind === 'blur' ? config.blurSeconds : config.quizAnswerSeconds;
+  game.betTotal = secs; game.askAt = Date.now();
+  game.betDeadline = Date.now() + secs * 1000;
   game.phase = 'asking';
   clearTimeout(betTimer);
-  betTimer = setTimeout(() => { if (game.phase === 'asking') { closeAsking(); broadcast(); } }, config.quizAnswerSeconds * 1000 + 300);
+  betTimer = setTimeout(() => { if (game.phase === 'asking') { closeAsking(); broadcast(); } }, secs * 1000 + 300);
 }
 function closeAsking() {
   clearTimeout(betTimer);
   game.betDeadline = null;
   game.phase = 'closed';
-  scheduleAuto(3, 'The answer', () => { if (game.phase === 'closed') settle(); });
+  scheduleAuto(2, 'The answer', () => { if (game.phase === 'closed') payAnswers(); });
 }
+function payAnswers() { if (currentClip().kind === 'blur') settleBlur(); else settle(); }
 function allAnswered() {
   const act = activePlayers();
   return act.length > 0 && act.every(p => game.bets[p.id] && game.bets[p.id].answer !== null && game.bets[p.id].answer !== undefined);
@@ -882,19 +1071,19 @@ function toIntro() {
   if (clip && clip.n === 1 && game.roundCardFor !== clip.seg) { // new round: title card first
     game.roundCardFor = clip.seg;
     game.phase = 'round';
-    scheduleAuto(clip.interlude ? config.bjCardSeconds : config.roundCardSeconds, clip.kind === 'blackjack' ? 'Place your bets' : clip.kind === 'race' ? 'Meet the horses' : 'Start the round', () => { if (game.phase === 'round') toIntro(); });
+    scheduleAuto(clip.interlude ? config.bjCardSeconds : config.roundCardSeconds, ['blackjack', 'hilo'].includes(clip.kind) ? 'Place your bets' : clip.kind === 'race' ? 'Meet the horses' : clip.kind === 'roulette' ? 'Pick your numbers' : 'Start the round', () => { if (game.phase === 'round') toIntro(); });
     return;
   }
-  if (clip && ['blackjack', 'race'].includes(clip.kind)) return openBets(); // straight to the bets
+  if (clip && ['blackjack', 'race', 'roulette', 'hilo', 'blur', 'quiz'].includes(clip.kind)) return openBets(); // straight to the bets
   game.phase = 'intro';
-  if (clip && clip.kind === 'quiz') scheduleAuto(config.introSeconds - 2, 'Open bets', () => { if (game.phase === 'intro') openBets(); });
-  else if (clip && clip.kind === 'selfie') scheduleAuto(config.introSeconds + 2, 'Cameras out', () => { if (game.phase === 'intro') openSnaps(); });
+  if (clip && clip.kind === 'selfie') scheduleAuto(config.introSeconds + 3.5, 'Cameras out', () => { if (game.phase === 'intro') openSnaps(); });
   else scheduleAuto(config.introSeconds, 'Roll the clip', () => { if (game.phase === 'intro') { game.phase = 'playing'; game.lastResult = null; } });
 }
 function nextItem() {
   loadClips();
   resetClipState();
   if (game.clipIndex + 1 >= clips.length) { game.phase = 'finished'; return; }
+  if (clips[game.clipIndex + 1].seg !== clips[game.clipIndex].seg) lend(); // the quick hands have no chip count, so catch anyone who went bust there
   game.clipIndex += 1; toIntro();
 }
 function resetClipState() {
@@ -902,6 +1091,7 @@ function resetClipState() {
   binSelfies(); game.selfie = null;
   bjStop(); game.bj = null;
   raceStop(); game.race = null;
+  rlStop(); game.rl = null; hlStop(); game.hl = null;
 }
 function allLockedIn() {
   const act = activePlayers();
@@ -925,6 +1115,8 @@ const hostActions = {
   'bj-settle'() { if (game.phase !== 'bj-dealer') throw new Error('The dealer isn\'t done'); bjStop(); bjSettle(); },
   'bj-stand-all'() { if (game.phase !== 'bj-play') throw new Error('Nobody\'s playing a hand'); clearTimeout(betTimer); bjStandAll(); },
   'race-result'() { if (game.phase !== 'racing') throw new Error('They\'re not running'); settleRace(); },
+  'rl-settle'() { if (game.phase !== 'spinning') throw new Error('The wheel isn\'t spinning'); rlSettle(); },
+  'hl-flip'() { if (game.phase !== 'hl-pick') throw new Error('Nobody\'s calling a card'); hlFlip(); },
   'close-answers'() { if (game.phase !== 'asking') throw new Error('Not taking answers'); closeAsking(); },
   'close-snaps'() { if (game.phase !== 'snapping') throw new Error('Cameras are not out'); closeSnaps(); },
   crown(body) {
@@ -934,7 +1126,7 @@ const hostActions = {
   },
   reveal() {
     if (game.phase !== 'closed') throw new Error('Close bets first');
-    if (currentClip().kind === 'quiz') return settle();
+    if (['quiz', 'blur'].includes(currentClip().kind)) return payAnswers();
     game.phase = 'revealing';
   },
   revealed() {
@@ -961,11 +1153,12 @@ const hostActions = {
       for (const h of Object.values(game.bj.hands)) { delete h.outcome; delete h.delta; }
       game.phase = 'bj-dealer'; return;
     }
-    if (kind === 'race') { game.phase = 'racing'; return; } // the race stands, the dealer pays out again when ready
+    if (kind === 'race' && !currentClip().yt) { game.phase = 'racing'; return; } // the race stands, the dealer pays out again when ready
+    if (['race', 'roulette', 'hilo', 'blur'].includes(kind)) { game.phase = 'leaderboard'; return; } // everyone's chips go back and that's that
     game.phase = currentClip().type === 'open' ? 'judging' : 'closed';
     if (game.phase === 'judging' && game.aiStatus === 'thinking') game.aiStatus = 'done';
   },
-  leaderboard() { game.phase = 'leaderboard'; },
+  leaderboard() { toCount(); },
   next() { clearTimeout(betTimer); nextItem(); },
   goto(body) {
     loadClips();
@@ -973,7 +1166,8 @@ const hostActions = {
     if (!Number.isInteger(i) || i < 0 || i >= clips.length) throw new Error('No such clip');
     clearTimeout(betTimer);
     game.clipIndex = i; resetClipState(); game.roundCardFor = null; game.betDeadline = null;
-    if (clips[i].n === 1) { game.roundCardFor = clips[i].seg; game.phase = 'round'; } else game.phase = 'intro';
+    if (clips[i].n !== 1) game.roundCardFor = clips[i].seg; // only the first one in a round gets the title card
+    toIntro();
   },
   // jump straight to a round, so each one can be played on its own
   segment(body) {
@@ -1039,6 +1233,13 @@ function publicClip(clip, withAnswer) {
     if (withAnswer) Object.assign(base, { answer: clip.answer, fact: clip.fact });
     return base;
   }
+  if (clip.kind === 'blur') {
+    Object.assign(base, { category: clip.category });
+    if (withAnswer || QUESTION_SHOWN.includes(game.phase)) Object.assign(base, { question: clip.question, options: clip.options });
+    if (withAnswer) Object.assign(base, { answer: clip.answer, fact: clip.fact, focus: clip.focus, image: clip.image ? { url: `/ref/${clip.id}.jpg`, aspect: clip.image.aspect, credit: clip.image.credit } : null });
+    return base;
+  }
+  if (['roulette', 'hilo'].includes(clip.kind)) return base;
   if (clip.kind === 'selfie') {
     Object.assign(base, { prompt: clip.prompt, mode: clip.mode, double: clip.double });
     if (clip.mode === 'hunt' && !withAnswer && ['round', 'intro'].includes(game.phase)) return Object.assign(base, { prompt: 'Get ready to run', caption: '' }); // no head starts
@@ -1050,12 +1251,16 @@ function publicClip(clip, withAnswer) {
     return base;
   }
   if (clip.kind === 'blackjack') return Object.assign(base, { interlude: true });
-  if (clip.kind === 'race') return Object.assign(base, { runners: clip.runners, options: clip.options });
+  if (clip.kind === 'race') {
+    Object.assign(base, { runners: clip.runners, options: clip.options, about: clip.about, real: !!clip.yt });
+    if (withAnswer && clip.yt) Object.assign(base, { yt: clip.yt, in: clip.in, out: clip.out, pause: null, aspect: clip.aspect, len: clip.len, credit: clip.credit, story: clip.story, faded: clip.faded });
+    return base;
+  }
   base.roundNo = clip.roundNo;
   Object.assign(base, { hint: clip.hint, options: clip.options });
   if (withAnswer) Object.assign(base, {
     file: clip.file, url: clip.file ? `/clips/${encodeURIComponent(clip.file)}` : '', available: clipFileExists(clip),
-    yt: clip.yt, credit: clip.credit, aspect: clip.aspect,
+    yt: clip.yt, credit: clip.credit, aspect: clip.aspect, len: clip.len,
     in: clip.in, pause: clip.pause, out: clip.out, answer: clip.answer, answerText: clip.answerText,
     judging: clip.judging, source: clip.source,
   });
@@ -1094,7 +1299,7 @@ function hostView() {
     betTotal: game.betTotal,
     selfie: selfieView(true),
     selfiesIn: Object.keys(selfies).length,
-    bj: bjView(), race: raceView(),
+    bj: bjView(), race: raceView(), rl: rlView(), hl: hlView(), askAt: game.askAt,
     clipsError,
     clip: publicClip(clip, true),
     players: playersInOrder().map(p => ({
@@ -1125,7 +1330,7 @@ function playerView(pid) {
     serverNow: Date.now(),
     phase: game.phase,
     known: !!me,
-    config: { ante: config.ante, multiplierCap: config.multiplierCap, minMultiplier: config.minMultiplier, buyInPounds: config.buyInPounds },
+    config: { houseLoan: currentSeg() && currentSeg().index + 1 < segments.length ? config.houseLoan : 0, raceMaxWin: config.raceMaxWin, blurTop: config.blurTop, blurSeconds: config.blurSeconds, hlPays: config.hlPays, ante: config.ante, multiplierCap: config.multiplierCap, minMultiplier: config.minMultiplier, buyInPounds: config.buyInPounds },
     clip: publicClip(clip, false),
     clipNumber: game.clipIndex + 1,
     clipCount: clips.length,
@@ -1133,7 +1338,9 @@ function playerView(pid) {
     betDeadline: game.betDeadline,
     betTotal: game.betTotal,
     selfie: selfieView(false),
-    bj: bjView(pid), race: raceView(pid),
+    bj: bjView(pid), race: raceView(pid), rl: rlView(pid), hl: hlView(pid),
+    spare: game.phase === 'betting' && clip && clip.kind === 'roulette' ? fiveNumbers() : undefined,
+    roulette: clip && clip.kind === 'roulette' ? { pays: config.rlPays, spins: config.rlSpins } : undefined,
     autoAt: game.autoAt, autoLabel: game.autoLabel, aiStatus: game.aiStatus,
     players: playersInOrder().map(p => ({
       name: p.name, chips: p.chips, locked: !!game.bets[p.id], me: p.id === pid, snapped: !!game.snapped[p.id],
@@ -1152,7 +1359,7 @@ function playerView(pid) {
         right: game.lastResult.right, wrong: game.lastResult.wrong,
         rows: theme === 'cheese' ? game.lastResult.rows.map(x => ({ name: x.name, delta: x.delta, why: x.why, me: x.pid === pid })) : undefined,
         kind: game.lastResult.kind, reason: game.lastResult.reason || '', prize: game.lastResult.prize || 0,
-        outcome: row ? row.answer : null, place: row ? row.place || null : null,
+        outcome: row ? row.answer : null, place: row ? row.place || null : null, spins: game.rl ? game.rl.spins.map(x => x.n) : undefined,
         iWon: game.lastResult.winner === pid,
       };
     }
@@ -1237,7 +1444,7 @@ function serveFile(req, res, baseDir, rel) {
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) return sendJSON(res, 404, { error: 'Not found' });
     const type = MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
-    const keep = /[\\/](fonts|media|scenes|cheese)[\\/]/.test(filePath); // fonts, sounds and loops don't change mid-game
+    const keep = /[\\/](fonts|media|scenes|cheese|pictures)[\\/]/.test(filePath); // fonts, sounds and loops don't change mid-game
     const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': keep ? 'public, max-age=86400' : 'no-cache' };
     const range = req.headers.range;
     if (range) {
@@ -1315,7 +1522,7 @@ async function handleApi(req, res, url) {
     if (game.bets[p.id]) return sendJSON(res, 409, { error: 'Already locked in' });
     if (p.chips <= 0) return sendJSON(res, 409, { error: 'You are out of chips' });
     const clip = currentClip();
-    if (clip.kind === 'blackjack' && body.sitout) {
+    if (['blackjack', 'hilo'].includes(clip.kind) && body.sitout) {
       game.bets[p.id] = { answer: null, amount: 0, auto: false, sitout: true };
       if (allLockedIn()) closeBets();
       broadcast();
@@ -1325,7 +1532,11 @@ async function handleApi(req, res, url) {
     const amount = Math.round(Number(body.amount));
     if (!Number.isFinite(amount) || amount < min || amount > max) return sendJSON(res, 400, { error: `Bet between ${min} and ${max}` });
     let answer;
-    if (clip.kind === 'quiz' || clip.kind === 'blackjack') answer = null; // you bet first, the question or the cards come after
+    if (['quiz', 'blackjack', 'hilo', 'blur'].includes(clip.kind)) answer = null; // you bet first, the question or the cards come after
+    else if (clip.kind === 'roulette') {
+      answer = [...new Set((Array.isArray(body.answer) ? body.answer : []).map(Number))].filter(n => Number.isInteger(n) && n >= 0 && n <= 36).sort((a, b) => a - b);
+      if (answer.length !== 5) return sendJSON(res, 400, { error: 'Pick five numbers' });
+    }
     else if (clip.type === 'choice') {
       answer = Number(body.answer);
       if (!Number.isInteger(answer) || answer < 0 || answer >= clip.options.length) return sendJSON(res, 400, { error: 'Pick an option' });
@@ -1349,7 +1560,16 @@ async function handleApi(req, res, url) {
     return sendJSON(res, 200, { ok: true });
   }
 
-  if (route === 'answer' && req.method === 'POST') { // Quick Fire answers
+  if (route === 'hilo' && req.method === 'POST') { // higher, lower, or take the money
+    const p = game.players[body.pid];
+    if (!p) return sendJSON(res, 404, { error: 'You are not in this game — rejoin' });
+    if (game.phase !== 'hl-pick') return sendJSON(res, 409, { error: 'Too late, the card\'s turning' });
+    try { hlMove(p.id, String(body.move || '')); } catch (e) { return sendJSON(res, 409, { error: e.message }); }
+    broadcast();
+    return sendJSON(res, 200, { ok: true });
+  }
+
+  if (route === 'answer' && req.method === 'POST') { // Quick Fire and mystery picture answers
     const p = game.players[body.pid];
     if (!p) return sendJSON(res, 404, { error: 'You are not in this game — rejoin' });
     if (game.phase !== 'asking') return sendJSON(res, 409, { error: 'Too late!' });
@@ -1359,7 +1579,7 @@ async function handleApi(req, res, url) {
     const clip = currentClip();
     const answer = Number(body.answer);
     if (!Number.isInteger(answer) || answer < 0 || answer >= clip.options.length) return sendJSON(res, 400, { error: 'Pick an option' });
-    bet.answer = answer;
+    bet.answer = answer; bet.at = Date.now() - game.askAt;
     if (allAnswered()) closeAsking();
     broadcast();
     return sendJSON(res, 200, { ok: true });

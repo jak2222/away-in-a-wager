@@ -40,9 +40,15 @@
     easy: (id) => pick(EASY, id),
     dealerBust: () => 'The dealer\'s bust! Everybody still in gets paid.',
     house: () => 'The house wins. It always does.',
-    raceBets: (c) => tidy(`Pick your horse! ${c.runners.map(x => `${x.name}, ${WORD[x.odds] || x.odds} to one`).join('. ')}.`),
+    raceBets: (c) => c.real || c.yt ? tidy(`This one really happened. ${c.runners.length} runners. Pick your horse.`) : tidy(`Pick your horse! ${c.runners.map(x => `${x.name}, ${WORD[x.odds] || x.odds} to one`).join('. ')}.`),
     raceOrders: () => 'They\'re going into the gates. They\'re under starter\'s orders.',
     raceNobody: () => 'And nobody was on it. The bank sends its love.',
+    rlBets: () => 'Five numbers each, please. Three spins on the same five.',
+    rlSpin: () => 'No more bets. Round she goes.',
+    landed: (n, colour, who) => tidy(`${n}${n ? `, ${colour}` : '. Zero'}. ${who.length ? `${who.join(' and ')}!` : ''}`),
+    hlCall: () => 'Higher, or lower?',
+    blurry: (c) => tidy(`Here's a blurry... ${stop(c.category)} The sooner you call it, the more it pays.`),
+    reveal: (c) => `It's ${stop(c.options[c.answer])}`,
     lobby: () => 'Good evening, and welcome to Away in a Wager. Phones out, scan the code, take a seat.',
     finale: () => 'That\'s it. Hands off the chips. Let\'s see who\'s won.',
   };
@@ -50,12 +56,14 @@
   // everything that can be recorded before anyone's sat down
   function script(items, segments) {
     const cheese = items.some(c => c.mode);
-    const out = cheese ? [lines.welcomeCheese(), lines.marks(), lines.theAfter(), lines.snapAway(), lines.sniffing(), lines.winnerIs()] : [lines.lobby(), lines.finale(), lines.cameras(), lines.faces(), lines.winnerIs(), lines.bjBets(), lines.dealerBust(), lines.house(), ...BANK, ...EASY];
+    const out = cheese ? [lines.welcomeCheese(), lines.marks(), lines.theAfter(), lines.snapAway(), lines.sniffing(), lines.winnerIs()] : [lines.lobby(), lines.finale(), lines.cameras(), lines.faces(), lines.winnerIs(), lines.bjBets(), lines.dealerBust(), lines.house(), ...BANK, ...EASY, lines.rlBets(), lines.rlSpin(), lines.hlCall()];
     for (const s of segments) out.push(lines.round(s));
     for (const c of items) {
       if (c.kind === 'clip') out.push(lines.clipIntro(c), lines.clipBets(c), lines.noMore(c), lines.clipAnswer(c));
       else if (c.kind === 'quiz') out.push(lines.subject(c), lines.question(c), lines.quizAnswer(c), lines.fact(c));
       else if (c.kind === 'selfie') out.push(c.mode === 'hunt' ? lines.hunt(c) : lines.prompt(c));
+      else if (c.kind === 'blur') out.push(lines.blurry(c), tidy(c.question), lines.reveal(c));
+      else if (c.kind === 'race' && c.yt) out.push(lines.raceBets(c), lines.raceNobody());
       else if (c.kind === 'race') out.push(lines.raceBets(c), lines.raceOrders(), lines.raceNobody(), ...Race.allLines(c.runners.map(x => x.name)));
     }
     return [...new Set(out.filter(Boolean))];

@@ -51,6 +51,12 @@ const Theatre = (() => {
     felt: `<svg viewBox="0 0 240 200"><g class="c1"><rect x="-44" y="-62" width="88" height="124" rx="10" fill="#fffaf0"/><text x="-32" y="-30" font-size="30" font-family="Bricolage" font-weight="800" fill="#c01530">J</text><path d="M0 30C-40 4 -30 -26 -12 -22C-4 -20 0 -12 0 -8C0 -12 4 -20 12 -22C30 -26 40 4 0 30Z" fill="#c01530"/></g>
       <g class="c2"><rect x="-44" y="-62" width="88" height="124" rx="10" fill="#fffaf0"/><text x="-32" y="-30" font-size="30" font-family="Bricolage" font-weight="800" fill="#14110d">A</text><path d="M0 -26C10 -8 32 2 28 18C25 30 10 28 4 20L10 34H-10L-4 20C-10 28 -25 30 -28 18C-32 2 -10 -8 0 -26Z" fill="#14110d"/></g></svg>`,
   };
+  // a little wheel, spinning, with the ball going the other way
+  EMBLEM.roulette = `<svg viewBox="0 0 240 200"><circle cx="120" cy="104" r="88" fill="#5b2d17"/><circle cx="120" cy="104" r="80" fill="#d9a441"/><g class="wheely">${Array.from({ length: 18 }, (_, i) => { const a = i * 20 * Math.PI / 180, b = (i + 1) * 20 * Math.PI / 180; return `<path d="M120 104L${(120 + 76 * Math.cos(a)).toFixed(1)} ${(104 + 76 * Math.sin(a)).toFixed(1)}A76 76 0 0 1 ${(120 + 76 * Math.cos(b)).toFixed(1)} ${(104 + 76 * Math.sin(b)).toFixed(1)}Z" fill="${i === 0 ? '#0e8a5a' : i % 2 ? '#c01530' : '#17110f'}"/>`; }).join('')}<circle cx="120" cy="104" r="46" fill="#4a2413"/><path d="M120 64V144M80 104H160" stroke="#ffd77a" stroke-width="7" stroke-linecap="round"/><circle cx="120" cy="104" r="11" fill="#ffd77a"/></g><g class="bally"><circle cx="120" cy="34" r="8" fill="#fffaf0"/></g></svg>`;
+  // a card on its way up and one on its way down
+  EMBLEM.hilo = `<svg viewBox="0 0 240 200"><g class="upc"><rect x="34" y="40" width="80" height="114" rx="10" fill="#fffaf0"/><path d="M74 62L98 98H84V130H64V98H50Z" fill="#157a4d"/></g><g class="downc"><rect x="126" y="40" width="80" height="114" rx="10" fill="#fffaf0"/><path d="M166 132L190 96H176V64H156V96H142Z" fill="#c01530"/></g></svg>`;
+  // a picture frame that can't quite focus
+  EMBLEM.blur = `<svg viewBox="0 0 240 200"><rect x="30" y="18" width="180" height="150" rx="6" fill="#d9a441"/><rect x="42" y="30" width="156" height="126" fill="#1b3a86"/><g class="fuzz"><circle cx="120" cy="84" r="30" fill="#f2c9a0"/><path d="M66 156Q70 112 120 112Q170 112 174 156Z" fill="#c01530"/><path d="M88 78Q92 44 120 46Q150 44 152 78Q140 62 120 62Q100 62 88 78Z" fill="#3a1c0c"/></g></svg>`;
   const WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 
   // the race's emblem is one of the runners, flat out
@@ -63,7 +69,7 @@ const Theatre = (() => {
   function roundCard(seg) {
     return h('div', { class: `sign${seg.interlude ? ' small' : ''}`, 'data-scene': seg.scene },
       bulbs(seg.interlude ? 21 : 27, seg.interlude ? 7 : 11),
-      seg.scene === 'race' ? gallop({ coat: RaceView.COATS[2], num: 7 }) : svg(EMBLEM[seg.scene] || EMBLEM.cinema, `emblem e-${seg.scene}`),
+      seg.scene === 'race' ? gallop({ coat: RaceView.COATS[2], num: 7 }) : svg(EMBLEM[seg.type] || EMBLEM[seg.scene] || EMBLEM.cinema, `emblem e-${EMBLEM[seg.type] ? seg.type : seg.scene}`),
       h('div', { class: 'sign-no' }, seg.interlude ? 'Quick hand' : `Round ${WORDS[(seg.roundNo || 1) - 1] || seg.roundNo}`),
       h('div', { class: 'sign-title', style: `--n:${Math.max(7, seg.title.length)}` }, letters(seg.title)),
       seg.rules && seg.rules.length ? h('ol', { class: 'sign-rules' }, seg.rules.map((r, i) => h('li', { style: `animation-delay:${1.5 + i * 0.9}s` }, r))) : null);

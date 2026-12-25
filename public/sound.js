@@ -1,7 +1,7 @@
 /* Away in a Wager — sound effects, music and the voiceover. */
 'use strict';
 const Sound = (() => {
-  const FX = ['chip', 'join', 'chips_pay', 'chips_lose', 'card', 'flip', 'wipe', 'curtain', 'sting', 'ministing', 'bell', 'closed', 'freeze', 'drumroll', 'right', 'wrong', 'tick', 'tock', 'shutter', 'match', 'bank', 'fanfare', 'bugle', 'squeak', 'squeak2', 'scamper'];
+  const FX = ['chip', 'join', 'chips_pay', 'chips_lose', 'card', 'flip', 'wipe', 'curtain', 'sting', 'ministing', 'bell', 'closed', 'freeze', 'drumroll', 'right', 'wrong', 'tick', 'tock', 'shutter', 'match', 'bank', 'fanfare', 'bugle', 'roll', 'squeak', 'squeak2', 'scamper'];
   const MUSIC = { lobby: { file: 'music_lobby', loop: 60.0, vol: 0.55 }, bed: { file: 'music_bed', loop: 45.6, vol: 0.42 }, cheese: { file: 'music_cheese', loop: 40, vol: 0.5 } };
   const saved = (() => { try { return JSON.parse(localStorage.getItem('aiaw-sound') || '{}'); } catch (e) { return {}; } })();
   const vol = Object.assign({ fx: 0.8, music: 0.5, voice: 1, clips: 1, muted: false }, saved);

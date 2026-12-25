@@ -5,7 +5,7 @@
 const Player = (() => {
   const video = document.getElementById('video');
   const ytBox = document.getElementById('yt');
-  let src = null, mode = 'none', api = null, yt = null, ytReady = false, ytId = null, ytWarm = false, ytError = null, onBroken = null;
+  let src = null, mode = 'none', api = null, yt = null, ytReady = false, ytId = null, ytWarm = false, ytError = null, onBroken = null, len = null, onAdvert = null, advert = false, since = 0;
   const broken = {};
 
   function loadApi() {
@@ -40,15 +40,21 @@ const Player = (() => {
   const st = () => { try { return yt && yt.getPlayerState ? yt.getPlayerState() : -1; } catch (e) { return -1; } };
   const until = (fn, ms) => new Promise((res) => { const t0 = performance.now(); (function go() { if (fn()) return res(true); if (performance.now() - t0 > ms) return res(false); setTimeout(go, 30); })(); });
 
+  // YouTube sometimes sneaks an advert in first. The length gives it away: we know how long the real clip is
+  const isAdvert = () => { if (mode !== 'yt' || !len || !yt || !yt.getDuration) return false; const d = yt.getDuration() || 0; if (!(d > 0 && Math.abs(d - len) > 2)) { since = 0; return false; } since = since || performance.now(); return performance.now() - since < 90000; }; // a minute and a half is no advert, so believe YouTube after that
+  const setAdvert = (on) => { if (on === advert) return; advert = on; if (onAdvert) onAdvert(on); };
+
   const P = {
     video, broken,
     onBroken(fn) { onBroken = fn; },
+    onAdvert(fn) { onAdvert = fn; },
+    get advert() { return advert; },
     get mode() { return mode; },
     get src() { return src; },
     isYt: (s) => /^yt:/.test(s || ''),
     // point at a clip. `at` lets YouTube warm up at the right spot while the title card's still on screen
-    load(next, at = 0) {
-      if (next === src) return; src = next; P.stopWatching();
+    load(next, at = 0, seconds = null) {
+      if (next === src) return; src = next; len = seconds; P.stopWatching();
       if (P.isYt(next)) {
         mode = 'yt'; video.pause(); if (video.src) { video.removeAttribute('src'); video.load(); }
         const id = next.slice(3);
@@ -92,21 +98,25 @@ const Player = (() => {
     pause() { P.rolling = false; if (mode === 'yt') { if (yt && ytReady && [1, 3].includes(st())) yt.pauseVideo(); } else video.pause(); },
     // stop exactly at t (or just before the end, so YouTube never gets to its "more videos" wall)
     watchUntil(t, cb) {
-      const token = ++P._token; const finish = () => { if (token !== P._token) return; P._token++; P.pause(); cb(); };
-      let idle = 0, was = -1;
+      const token = ++P._token; const finish = () => { if (token !== P._token) return; P._token++; setAdvert(false); P.pause(); cb(); };
+      let still = 0, was = -1;
       const tick = () => {
         if (token !== P._token) return;
-        const now = P.time(), dur = P.duration(); const end = mode === 'yt' && dur ? Math.min(t ?? Infinity, dur - 0.3) : t;
+        const now = P.time(), dur = P.duration();
+        if (mode === 'yt') { // don't count an advert as the clip, and if nothing's moved for two seconds let the dealer at it
+          if (now !== was) still = performance.now(); was = now; const stuck = P.rolling && performance.now() - still > 2000;
+          setAdvert(isAdvert() || stuck); if (isAdvert()) { P._raf = requestAnimationFrame(tick); return; }
+        }
+        const end = mode === 'yt' && dur ? Math.min(t ?? Infinity, dur - 0.3) : t;
         if (end !== null && end !== undefined && now >= end - 0.012 && now > 0) return finish();
         if (mode === 'file' && video.ended) return finish();
         if (mode === 'yt' && st() === 0) return finish();
-        idle = now === was && P.rolling ? idle + 1 : 0; was = now;
         P._raf = requestAnimationFrame(tick);
       };
-      tick();
+      still = performance.now(); tick();
     },
     _token: 0, _raf: 0,
-    stopWatching() { P._token++; cancelAnimationFrame(P._raf); },
+    stopWatching() { P._token++; cancelAnimationFrame(P._raf); setAdvert(false); },
     status: () => ({ mode, ytId, ytReady, ytWarm, ytError, state: st(), t: P.time(), dur: P.duration() }),
   };
   return P;

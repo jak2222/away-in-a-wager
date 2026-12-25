@@ -83,11 +83,13 @@ function render() {
   else if (V.phase === 'betting') key = me.bet ? 'locked' : 'bet';
   else if (V.phase === 'asking') key = !me.bet ? 'wait:asking' : answered ? 'answered' : 'answer';
   else if (V.phase === 'snapping') key = me.snapped ? 'snapped' : 'snap';
-  else if (V.phase === 'racing' && V.race && V.race.run && me.bet) key = 'racing';
+  else if (V.phase === 'racing' && V.race && (V.race.run || V.race.video) && me.bet) key = 'racing';
   else if ((V.phase === 'bj-play' || V.phase === 'bj-dealer') && V.bj) {
     const mine = V.bj.hands.find(x => x.me);
     key = mine ? `bj:${V.phase}:${mine.cards.length}:${mine.status}:${V.bj.dealer.length}:${V.bj.revealed}` : 'wait:' + V.phase;
   }
+  else if (V.phase === 'spinning' && V.rl && me.bet) key = `spin:${V.rl.spins.length}:${V.rl.landed}`;
+  else if ((V.phase === 'hl-pick' || V.phase === 'hl-flip') && V.hl && V.hl.hands.some(x => x.me)) { const x = V.hl.hands.find(q => q.me); key = `hl:${V.phase}:${V.hl.cards.length}:${x.status}:${x.pick || ''}`; }
   else key = 'wait:' + V.phase;
   const fullKey = `${key}|${clipKey}`;
 
@@ -104,6 +106,7 @@ function build(key) {
   const me = V.me; const clip = V.clip;
   if (V.theme === 'cheese') { const c = cheeseBuild(key, me, clip); if (c) return c; }
   if (key === 'join') return joinScreen();
+  if (me) { const r = roundBuild(key, me, clip); if (r) return r; }
   if (key === 'lost') {
     return h('div', { class: 'card center' },
       h('div', { class: 'big-emoji' }, '🎰'),
@@ -113,7 +116,7 @@ function build(key) {
   }
   if (key === 'bet') return betScreen();
 
-  if (key === 'locked' && clip.kind === 'blackjack') {
+  if (key === 'locked' && ['blackjack', 'hilo'].includes(clip.kind)) {
     const b = me.bet;
     return h('div', {},
       h('div', { class: 'card center' },
@@ -137,11 +140,11 @@ function build(key) {
     return h('div', {},
       h('div', { class: 'card center' },
         h('span', { class: 'locked-badge' }, 'Locked in'),
-        h('h2', {}, clip.kind === 'quiz' ? `Riding on ${clip.category}` : clip.type === 'choice' ? `${LETTERS[b.answer]}. ${clip.options[b.answer]}` : `“${b.answer}”`),
+        h('h2', {}, clip.kind === 'quiz' ? `Riding on ${clip.category}` : clip.kind === 'blur' ? `A blurry ${clip.category.toLowerCase()}` : clip.type === 'choice' ? `${LETTERS[b.answer]}. ${clip.options[b.answer]}` : `“${b.answer}”`),
         h('div', { class: 'amount' }, fmt(b.amount)),
         h('div', { class: 'amount-sub' }, 'chips riding on it'),
         h('p', { class: 'mt', id: 'waitingOn' }, '')),
-      h('p', { class: 'center' }, clip.kind === 'quiz' ? 'The question drops when everyone\'s in. Fingers on buzzers.' : 'Eyes on the telly.'));
+      h('p', { class: 'center' }, clip.kind === 'quiz' ? 'The question drops when everyone\'s in. Fingers on buzzers.' : clip.kind === 'blur' ? 'It starts the second everyone\'s in. Be quick.' : 'Eyes on the telly.'));
   }
 
   if (key.startsWith('bj:')) return bjScreen();
@@ -215,7 +218,7 @@ function build(key) {
 
   if (key === 'bust') {
     return h('div', { class: 'card center' }, h('div', { class: 'big-emoji' }, '🪦'), h('h2', {}, 'Out of chips'),
-      h('p', {}, 'The bank thanks you for your service. Heckle freely.'));
+      h('p', {}, V.config.houseLoan ? `The house slips you ${V.config.houseLoan} at the end of the round. Heckle freely till then.` : 'The bank thanks you for your service. Heckle freely.'));
   }
 
   if (key === 'finished') {
@@ -245,10 +248,13 @@ function build(key) {
     'selfie-judging': ['Claude\'s judging the faces', 'Try to look like a winner.'],
     gallery: ['Eyes on the telly', 'The photos are going up…'],
     racing: ['They\'re off!', 'Eyes on the telly.'],
+    spinning: ['Round she goes', 'Eyes on the telly.'],
+    'hl-pick': ['You sat this one out', 'Watch them get greedy.'],
+    'hl-flip': ['You sat this one out', 'Watch them get greedy.'],
     'bj-play': ['You sat this hand out', 'Watch the dealer sweat.'],
     'bj-dealer': ['Dealer\'s playing', 'Eyes on the telly.'],
     playing: ['Watch closely…', 'Betting opens the moment it freezes.'],
-    closed: kind === 'quiz' ? ['Answers are in', 'The answer is…'] : ['Bets are closed', V.autoAt ? 'Reveal in a few seconds…' : 'Here we go…'],
+    closed: ['quiz', 'blur'].includes(kind) ? ['Answers are in', 'The answer is…'] : ['Bets are closed', V.autoAt ? 'Reveal in a few seconds…' : 'Here we go…'],
     revealing: ['Here it comes…', 'Eyes on the telly.'],
     judging: V.aiStatus === 'thinking' ? ['Claude\'s reading the guesses', 'Try to look innocent.'] : ['Judging the guesses', 'Try to look innocent.'],
     leaderboard: ['Chip count', 'Check the telly.'],
@@ -375,33 +381,44 @@ function betScreen() {
     winEl.textContent = best > 0 ? `Win up to +${fmt(Math.round(draft.amount * best))}` : 'Solo: stake back';
     for (const r of oddsRows) r.val.textContent = r.mult > 0 ? `+${fmt(Math.round(draft.amount * r.mult))}` : 'stake back';
     loseEl.textContent = `Lose ${fmt(draft.amount)}`;
-    const quiz = clip.kind === 'quiz' || clip.kind === 'blackjack';
-    const ready = quiz ? true : clip.type === 'choice' ? draft.answer !== null : draft.text.trim().length > 0;
+    const quiz = ['quiz', 'blackjack', 'hilo', 'blur'].includes(clip.kind);
+    const ready = clip.kind === 'roulette' ? Array.isArray(draft.answer) && draft.answer.length === 5 : quiz ? true : clip.type === 'choice' ? draft.answer !== null : draft.text.trim().length > 0;
     lockBtn.disabled = !ready || sending;
-    const what = clip.kind === 'blackjack' ? '' : quiz ? ` on ${clip.category}` : clip.type === 'choice' ? (draft.answer !== null ? ` on ${LETTERS[draft.answer]}` : '') : '';
-    lockBtn.textContent = clip.kind === 'blackjack' ? `Deal me in for ${fmt(draft.amount)}` : ready ? `Lock in ${fmt(draft.amount)}${what}` : (clip.type === 'choice' ? 'Pick an answer' : 'Type a guess');
-    if (clip.kind === 'race') { oddsEl.classList.add('hide'); const x = draft.answer === null ? null : clip.runners[draft.answer]; winEl.textContent = x ? `Win +${fmt(draft.amount * x.odds)}` : 'Pick a horse'; lockBtn.textContent = x ? `${fmt(draft.amount)} on ${x.name}` : 'Pick a horse'; }
+    const what = ['blackjack', 'hilo', 'roulette'].includes(clip.kind) ? '' : quiz ? ` on ${clip.category}` : clip.type === 'choice' ? (draft.answer !== null ? ` on ${LETTERS[draft.answer]}` : '') : '';
+    lockBtn.textContent = ['blackjack', 'hilo'].includes(clip.kind) ? `Deal me in for ${fmt(draft.amount)}` : ready ? `Lock in ${fmt(draft.amount)}${what}` : (clip.type === 'choice' ? 'Pick an answer' : 'Type a guess');
+    if (clip.kind === 'race') { oddsEl.classList.add('hide'); const x = draft.answer === null ? null : clip.runners[draft.answer]; winEl.textContent = x ? `Win +${fmt(winAt(draft.amount, x))}` : 'Pick a horse'; lockBtn.textContent = x ? `${fmt(draft.amount)} on ${x.name}` : 'Pick a horse'; }
+    if (clip.kind === 'roulette') { oddsEl.classList.add('hide'); winEl.textContent = `+${fmt(draft.amount * V.roulette.pays)} for every hit`; lockBtn.textContent = ready ? `${fmt(draft.amount)} on ${draft.answer.slice().sort((a, b) => a - b).join(', ')}` : `Pick ${5 - (draft.answer || []).length} more`; }
+    if (clip.kind === 'hilo') { oddsEl.classList.add('hide'); winEl.textContent = `Win up to +${fmt(Math.round(draft.amount * V.config.hlPays[V.config.hlPays.length - 1]))}`; }
+    if (clip.kind === 'blur') { oddsEl.classList.add('hide'); winEl.textContent = `Win up to +${fmt(Math.round(draft.amount * V.config.blurTop))}`; }
     if (clip.kind === 'blackjack') { winEl.textContent = `Win +${fmt(draft.amount)}, blackjack +${fmt(Math.round(draft.amount * 1.5))}`; oddsEl.classList.add('hide'); }
   };
   const setAmount = (n) => { draft.amount = Math.min(lim.max, Math.max(lim.min, Math.round(n))); update(); };
   slider.addEventListener('input', () => setAmount(Number(slider.value)));
 
-  let answerUi;
+  let answerUi; let afterBuild = null; const stake = h('div', { class: 'card' });
+  const toStake = () => setTimeout(() => { if (lockBtn.isConnected && stake.getBoundingClientRect().bottom > innerHeight - 80) lockBtn.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, 250); // picked one? Here's where you say how much
   if (clip.kind === 'blackjack') {
     const sit = h('button', { class: 'btn mt', onclick: async () => { try { await api('bet', { pid, sitout: true }); } catch (e) { err.textContent = e.message; } } }, 'Sit this one out');
     answerUi = h('div', { class: 'center' }, h('div', { class: 'subject' }, 'One hand. You vs the dealer.'),
       h('p', {}, 'A win pays evens, blackjack pays 3 to 2. Bet low and you can double down.'), sit);
+  } else if (clip.kind === 'roulette') {
+    const r = roulettePicker(() => update()); answerUi = r.el; afterBuild = r.mark;
+  } else if (clip.kind === 'hilo') {
+    answerUi = h('div', { class: 'center' }, h('div', { class: 'subject' }, 'Higher or lower?'), h('p', {}, `Up to ${V.config.hlPays.length} cards. Every right call is worth more, and you can take the money whenever you like. One wrong and it's gone.`),
+      h('button', { class: 'btn mt', onclick: async () => { try { await api('bet', { pid, sitout: true }); } catch (e) { err.textContent = e.message; } } }, 'Sit this one out'));
+  } else if (clip.kind === 'blur') {
+    answerUi = h('div', { class: 'center' }, h('div', { class: 'eyebrow' }, 'You\'re about to see a blurry'), h('div', { class: 'subject' }, clip.category), h('p', {}, `Call it straight away and it pays ${V.config.blurTop} times your bet. Wait till it's clear and it pays evens.`));
   } else if (clip.kind === 'quiz') {
     answerUi = h('div', { class: 'center' }, h('div', { class: 'eyebrow' }, 'The subject is'), h('div', { class: 'subject' }, clip.category),
       h('p', {}, 'How confident are you? You\'ll see the question once everyone\'s bet.'));
   } else if (clip.kind === 'race') {
-    const btns = clip.runners.map((x, i) => { const right = h('span', { class: 'price' }, `${x.odds}/1`), note = h('small', {}, x.form); return h('button', { class: `opt horse${draft.answer === i ? ' sel' : ''}`, onclick: () => { draft.answer = i; err.textContent = ''; buzz(10); mark(); update(); } }, h('span', { class: 'L' }, i + 1), h('span', { class: 'hn' }, x.name, note), right); });
+    const btns = clip.runners.map((x, i) => { const right = h('span', { class: 'price' }, x.price), note = h('small', {}, x.form); return h('button', { class: `opt horse${clip.real ? ' real' : ''}${draft.answer === i ? ' sel' : ''}`, onclick: () => { draft.answer = i; err.textContent = ''; buzz(10); mark(); update(); toStake(); } }, clip.real ? silkEl(x) : h('span', { class: 'L' }, i + 1), h('span', { class: 'hn' }, x.name, note), right); });
     const mark = () => btns.forEach((b, j) => { const o = V.race && !V.race.shared && V.race.owners[j][0]; b.disabled = !!o; b.classList.toggle('sel', draft.answer === j && !o); b.querySelector('small').textContent = o ? `${o.name}'s got this one` : clip.runners[j].form; });
     onRefresh = () => { if (draft.answer !== null && V.race && !V.race.shared && V.race.owners[draft.answer][0]) { err.textContent = `Too slow! ${V.race.owners[draft.answer][0].name} just nabbed ${clip.runners[draft.answer].name}.`; draft.answer = null; buzz(120); update(); } mark(); };
     mark(); answerUi = h('div', { class: 'opts' }, btns);
   } else if (clip.type === 'choice') {
     const btns = clip.options.map((o, i) => h('button', { class: `opt${draft.answer === i ? ' sel' : ''}`, onclick: () => {
-      draft.answer = i; btns.forEach((b, j) => b.classList.toggle('sel', j === i)); buzz(10); update();
+      draft.answer = i; btns.forEach((b, j) => b.classList.toggle('sel', j === i)); buzz(10); update(); toStake();
     } }, h('span', { class: 'L' }, LETTERS[i]), h('span', {}, o)));
     answerUi = h('div', { class: 'opts' }, btns);
   } else {
@@ -422,20 +439,20 @@ function betScreen() {
   lockBtn.addEventListener('click', async () => {
     sending = true; update(); err.textContent = '';
     try {
-      await api('bet', { pid, answer: clip.kind === 'quiz' ? null : clip.type === 'choice' ? draft.answer : draft.text, amount: draft.amount });
+      await api('bet', { pid, answer: clip.kind === 'roulette' ? draft.answer : ['quiz', 'blackjack', 'hilo', 'blur'].includes(clip.kind) ? null : clip.type === 'choice' ? draft.answer : draft.text, amount: draft.amount });
       buzz([20, 40, 20]);
     } catch (e) { err.textContent = e.message; }
     sending = false; update();
   });
 
-  update();
+  update(); if (afterBuild) afterBuild();
   return h('div', {},
-    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, clip.kind === 'blackjack' ? 'Fast Blackjack' : clip.kind === 'race' ? clip.caption : clip.kind === 'quiz' ? `Quick Fire, ${clip.n} of ${clip.of}` : (clip.banner || 'What happens next?')), h('span', { class: 'clock', id: 'clock' }, '')),
-    h('div', { class: 'card' }, ['quiz', 'blackjack', 'race'].includes(clip.kind) ? null : h('p', { style: 'margin-top:0; color:var(--cream)' }, clip.caption), answerUi),
-    h('div', { class: 'card' },
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, clip.kind === 'blackjack' ? 'Fast Blackjack' : clip.kind === 'roulette' ? 'Roulette' : clip.kind === 'hilo' ? 'Higher or Lower' : clip.kind === 'blur' ? `Mystery Picture, ${clip.n} of ${clip.of}` : clip.kind === 'race' ? clip.caption : clip.kind === 'quiz' ? `Quick Fire, ${clip.n} of ${clip.of}` : (clip.banner || 'What happens next?')), h('span', { class: 'clock', id: 'clock' }, '')),
+    h('div', { class: 'card' }, clip.kind !== 'clip' ? null : h('p', { style: 'margin-top:0; color:var(--cream)' }, clip.caption), answerUi),
+    (stake.append(
       h('div', { class: 'eyebrow center' }, 'Your bet'),
-      amountEl, h('div', { class: 'amount-sub' }, ['quiz', 'blackjack', 'race'].includes(clip.kind) ? `Max ${fmt(lim.max)} on this one` : clip.finale ? 'Finale: all in is allowed' : `${V.config.ante} minimum. No all-in till the finale`),
-      slider, quick, h('div', { class: 'odds' }, winEl, loseEl), oddsEl),
+      amountEl, h('div', { class: 'amount-sub' }, clip.kind !== 'clip' ? `Max ${fmt(lim.max)} on this one` : clip.finale ? 'Finale: all in is allowed' : `${V.config.ante} minimum. No all-in till the finale`),
+      slider, quick, h('div', { class: 'odds' }, winEl, loseEl), oddsEl), stake),
     lockBtn, err);
 }
 
@@ -481,9 +498,10 @@ function answerScreen() {
     try { await api('answer', { pid, answer: i }); } catch (e) { err.textContent = e.message; btns.forEach(b => { b.disabled = false; }); }
     sending = false;
   } }, h('span', { class: 'L' }, LETTERS[i]), h('span', {}, o)));
+  const pays = clip.kind === 'blur' ? h('b', { id: 'paysNow' }, `${V.config.blurTop}×`) : null;
   return h('div', {},
     h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, `${clip.category}, ${fmt(V.me.bet.amount)} riding on it`), h('span', { class: 'clock', id: 'clock' }, '')),
-    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, clip.question || ''), h('p', {}, 'Tap an answer. No take-backs.')),
+    h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, clip.question || ''), pays ? h('p', {}, 'Look at the telly. Right now it pays ', pays) : h('p', {}, 'Tap an answer. No take-backs.')),
     h('div', { class: 'opts' }, btns), err);
 }
 
@@ -603,6 +621,7 @@ function refresh(key) {
     clock.textContent = `0:${String(left).padStart(2, '0')}`;
     clock.classList.toggle('urgent', left <= 5);
   }
+  const paysNow = $('#paysNow'); if (paysNow && V.betDeadline) { const left = Math.max(0, Math.min(1, (V.betDeadline - (Date.now() + clockOffset)) / (V.config.blurSeconds * 1000))); paysNow.textContent = `${Math.max(1, 1 + (V.config.blurTop - 1) * left).toFixed(1)}×`; }
   const waiting = $('#waitingOn');
   if (waiting) {
     const left = V.phase === 'asking' ? V.players.filter(p => p.locked && !p.answered).length
@@ -616,7 +635,7 @@ function refresh(key) {
     list.replaceChildren(...sorted.map(p => h('li', { class: p.me ? 'me' : '' }, h('span', {}, p.name), h('span', {}, fmt(p.chips)))));
   }
 }
-setInterval(() => { if (V && ['betting', 'asking', 'snapping', 'bj-play'].includes(V.phase)) refresh(); }, 250);
+setInterval(() => { if (V && ['betting', 'asking', 'snapping', 'bj-play', 'hl-pick'].includes(V.phase)) refresh(); }, 250);
 
 // keep the phone screen awake during the game (needs https, so the cloud version only)
 let wakeLock = null;

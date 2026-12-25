@@ -101,7 +101,7 @@ function localFor(clip) {
   const id = String(clip.id).toLowerCase(); const k = Object.keys(localFiles).find(n => ['.', ' ', '_'].some(x => n.startsWith(id + x))); return k ? localFiles[k] : null;
 }
 function srcFor(clip) {
-  if (!clip || clip.kind !== 'clip') return null;
+  if (!clip || (clip.kind !== 'clip' && !clip.yt)) return null;
   if (dropped[clip.id]) return dropped[clip.id];
   if (clip.yt) return Player.broken[clip.yt] ? localFor(clip) : 'yt:' + clip.yt;
   return localFor(clip) || (clip.available ? clip.url || '/clips/' + encodeURIComponent(clip.file) : null);
@@ -114,6 +114,7 @@ addEventListener('drop', (e) => { // drop a video anywhere to use it for the cli
   dropped[S.clip.id] = URL.createObjectURL(f); lastFrameKey = ''; render();
 });
 
+const isFilm = (c) => !!c && (c.kind === 'clip' || (c.kind === 'race' && !!c.yt)); // anything that plays on the clip's screen
 // ------------------------------------------------------------------ the clip's screen: lights down to play it, then dock it beside the bets
 let frameState = 'away', lastFrameKey = '', runToken = 0;
 function setFrame(state) {
@@ -121,7 +122,7 @@ function setFrame(state) {
   document.body.classList.toggle('cinema', state === 'cinema'); layoutFrame();
 }
 function layoutFrame() {
-  const clip = S && S.clip; if (!clip || clip.kind !== 'clip') return;
+  const clip = S && S.clip; if (!isFilm(clip)) return;
   const ar = clip.aspect && Player.isYt(srcFor(clip)) ? clip.aspect : Player.aspect() || clip.aspect || 16 / 9; const u = Math.min(innerWidth / 100, innerHeight / 56.25);
   let H = innerHeight * 0.93, W = H * ar; if (W > innerWidth * 0.95) { W = innerWidth * 0.95; H = W / ar; }
   frame.style.width = W + 'px'; frame.style.height = H + 'px';
@@ -136,11 +137,15 @@ const loud = () => (Sound.vol.muted ? 0 : Sound.vol.clips);
 
 async function enterPhase() {
   const clip = S.clip; const token = ++runToken; Player.stopWatching(); hideResume();
-  if (!clip || clip.kind !== 'clip') { Player.pause(); if (frameState !== 'away') setFrame('away'); return; }
+  if (!isFilm(clip)) { Player.pause(); if (frameState !== 'away') setFrame('away'); return; }
+  if (clip.kind === 'race') return raceFilm(clip, token);
   const src = srcFor(clip); const pause = clip.pause ?? null; const phase = S.phase; const live = () => token === runToken;
+  if (!src && clip.yt && Player.broken[clip.yt] && ['intro', 'playing'].includes(phase)) { // it died while the title card was up, so nobody's waiting on it yet
+    setFrame('away'); toast('That clip\'s been taken off YouTube. Skipping it.', true); setTimeout(() => { if (live()) post('next'); }, 1800); return;
+  }
   if (!src) { setFrame('away'); if (phase === 'playing') post('open-bets'); if (phase === 'revealing') post('revealed'); return; }
   const parked = ['betting', 'closed'].includes(phase) && pause !== null;
-  Player.load(src, parked ? pause : clip.in || 0);
+  Player.load(src, parked ? pause : clip.in || 0, clip.len);
   if (phase === 'intro') { Player.pause(); setFrame('away'); if (Player.mode === 'file') await Player.seek(clip.in || 0); return; }
   if (phase === 'playing') {
     await Player.seek(clip.in || 0); if (!live()) return;
@@ -161,12 +166,22 @@ async function enterPhase() {
   }
   Player.pause(); setFrame('away');
 }
+// the real race: buffer it while everyone's betting, roll it once they're in, then the result
+async function raceFilm(clip, token) {
+  const src = srcFor(clip); const live = () => token === runToken; if (['round', 'betting'].includes(S.phase)) { if (src) Player.load(src, clip.in || 0, clip.len); if (frameState !== 'away') setFrame('away'); return; }
+  if (S.phase !== 'racing') { Player.pause(); setFrame('away'); return; }
+  if (!src) { toast('The footage won\'t load, so here\'s how it finished', true); setTimeout(() => { if (live()) post('race-result'); }, 2500); return; }
+  Player.load(src, clip.in || 0, clip.len); await Player.seek(clip.in || 0); if (!live()) return; const ok = await Player.play(loud()); if (!live()) return; if (!ok) { if (Player.broken[clip.yt]) post('race-result'); else showResume(); return; }
+  setFrame('cinema'); Player.watchUntil(clip.out ?? null, () => { if (S.phase === 'racing' && live()) post('race-result'); });
+}
+// an advert, or YouTube having a think: show the whole player and let the dealer click it
+Player.onAdvert((on) => { document.body.classList.toggle('advert', on); let n = $('#adnote'); if (on && !n) { n = h('div', { id: 'adnote' }, Player.duration() && S.clip && S.clip.len && Math.abs(Player.duration() - S.clip.len) > 2 ? 'YouTube\'s put an advert on. Click Skip when it lets you.' : 'YouTube\'s having a think. Give the video a click if it\'s stuck.'); document.body.append(n); } else if (!on && n) n.remove(); });
 function showResume() { hideResume(); document.body.append(h('button', { class: 'btn primary resume', id: 'resume', onclick: () => { Sound.unlock(); lastFrameKey = ''; render(); } }, 'Roll the clip')); }
 function hideResume() { const r = $('#resume'); if (r) r.remove(); }
 Player.onBroken((id, why) => {
   if (!S || !S.clip || S.clip.yt !== id) return; const at = S.clipIndex;
-  if (typeof why === 'number') { toast('That clip\'s been taken off YouTube. Skipping it.', true); setTimeout(() => { if (S.clipIndex === at && ['intro', 'playing'].includes(S.phase)) post('next'); }, 2600); } // gone for good
-  else { delete Player.broken[id]; post('hold'); toast('YouTube isn\'t loading. Check the internet, then press Play clip.', true); lastFrameKey = ''; }
+  if (typeof why === 'number') { toast(S.clip.kind === 'race' ? 'That race has been taken off YouTube. You\'ll get the result, not the film.' : 'That clip\'s been taken off YouTube. Skipping it.', true); setTimeout(() => { if (S.clipIndex === at && ['intro', 'playing'].includes(S.phase)) post('next'); else if (S.clipIndex === at && S.phase === 'racing') post('race-result'); }, 2600); } // gone for good
+  else { delete Player.broken[id]; post('hold'); toast('YouTube isn\'t loading. Check the internet, then press the gold button.', true); lastFrameKey = ''; }
 });
 
 // ------------------------------------------------------------------ the director: which wipe, which sound, who talks when
@@ -180,9 +195,10 @@ function wipeKind(prev, next) {
   if (prev.phase === 'revealing' || (prev.phase === 'racing' && next.phase === 'results')) return 'gift';
   if (next.phase === 'selfie-judging') return 'gift';
   if (next.phase === 'betting' && c && c.kind === 'blackjack') return prev.phase === 'round' ? null : 'cards';
+  if (next.phase === 'betting' && moved && prev.phase !== 'round') return 'gift'; // next question, next picture
   return null;
 }
-const TUNE = { lobby: 'lobby', finished: 'lobby', intro: 'bed', betting: 'bed', asking: 'bed', judging: 'bed', results: 'bed', leaderboard: 'bed', snapping: 'bed', 'selfie-judging': 'bed', 'bj-play': 'bed', 'bj-dealer': 'bed' };
+const TUNE = { lobby: 'lobby', finished: 'lobby', intro: 'bed', betting: 'bed', asking: 'bed', judging: 'bed', results: 'bed', leaderboard: 'bed', snapping: 'bed', 'selfie-judging': 'bed', 'bj-play': 'bed', 'bj-dealer': 'bed', spinning: 'bed', 'hl-pick': 'bed', 'hl-flip': 'bed' };
 const lastSceneFor = { lobby: 'lobby', leaderboard: 'velvet', finished: 'velvet' };
 function sceneFor(s) { if (s.theme === 'cheese') { const g = s.clip && s.segments[s.clip.seg]; return lastSceneFor[s.phase] ? 'gold' : (g && g.scene) || 'gold'; } if (lastSceneFor[s.phase]) return lastSceneFor[s.phase]; const seg = s.clip && s.segments[s.clip.seg]; return (seg && seg.scene) || 'lobby'; }
 
@@ -208,10 +224,13 @@ function direct(prev, next, wiped) {
   if (next.theme === 'cheese' && Say.direct(next, V, lag)) return;
   if (P === 'intro') return V(c.kind === 'quiz' ? Lines.subject(c) : c.kind === 'selfie' ? Lines.prompt(c) : Lines.clipIntro(c), 150);
   if (P === 'playing' || P === 'revealing') return Sound.hush();
-  if (P === 'betting') { Sound.play('bell', { v: 0.6, when: c.kind === 'clip' ? 0.35 : 0 }); if (c.kind === 'clip') V(Lines.clipBets(c), 900); else if (c.kind === 'blackjack') V(Lines.bjBets(), 300); else if (c.kind === 'race') V(Lines.raceBets(c), 500); return; }
-  if (P === 'asking') { Sound.play('ministing', { v: 0.6 }); return V(Lines.question(c), 350); }
+  if (P === 'betting') { Sound.play('bell', { v: 0.6, when: c.kind === 'clip' ? 0.35 : 0 }); const say = { clip: [Lines.clipBets, 900], blackjack: [Lines.bjBets, 300], hilo: [Lines.bjBets, 300], race: [Lines.raceBets, 500], roulette: [Lines.rlBets, 400], quiz: [Lines.subject, 200], blur: [Lines.blurry, 200] }[c.kind]; if (say) V(say[0](c), say[1]); return; }
+  if (P === 'asking') { Sound.play('ministing', { v: 0.6 }); return V(c.kind === 'blur' ? tidyQ(c) : Lines.question(c), 350); }
   if (P === 'closed') { Sound.play('closed', { v: 0.8 }); return c.kind === 'clip' ? V(Lines.noMore(c), 100) : Sound.hush(); }
-  if (P === 'racing') return; // the course runs its own sound, on the race clock
+  if (P === 'racing') { if (c.yt) Sound.hush(); return; } // the course runs its own sound, on the race clock. Real footage brings its own
+  if (P === 'spinning') return V(Lines.rlSpin(), 100); // Roulette calls the numbers itself
+  if (P === 'hl-pick') { if (next.hl && next.hl.cards.length === 1) V(Lines.hlCall(), 500); return; }
+  if (P === 'hl-flip') { const x = next.hl && next.hl.hands; if (x) Sound.play(x.some(q => q.pick && q.status === 'out') ? 'wrong' : 'right', { when: 0.55, v: 0.7 }); return; }
   if (P === 'snapping') { Sound.play('shutter'); return V(Lines.cameras(), 200); }
   if (P === 'selfie-judging') return V(Lines.faces(), 200);
   if (P === 'results' && next.lastResult) {
@@ -219,12 +238,14 @@ function direct(prev, next, wiped) {
     Sound.play(up ? 'right' : 'wrong', { when: w, v: 0.8 }); Sound.play(up ? 'chips_pay' : R.rows.some(r => r.delta < 0) ? 'bank' : 'chip', { when: w + 0.55, v: 0.8 });
     setTimeout(() => R.rows.forEach(r => r.delta && Theatre.flyChips(document.querySelector(`.seat[data-pid="${r.pid}"]`), r.delta, colourOf(r.pid), r.delta > 0)), lag);
     if (R.kind === 'race') { const w1 = R.rows.filter(x => x.delta > 0); if (w1.length) { setTimeout(() => Theatre.confetti(), lag + 200); return V(`${w1.map(x => x.name).join(' and ')} had it! Plus ${w1[0].delta} chips.`, 300); } return V(Lines.raceNobody(), 300); }
+    if (['roulette', 'hilo'].includes(R.kind)) { const top = R.rows[0]; if (top && top.delta >= 40) setTimeout(() => Theatre.confetti(), lag + 200); return V(top && top.delta > 0 ? `${top.name} takes ${top.delta}.` : Lines.house(), 300); }
+    if (R.kind === 'blur') { const top = R.rows.filter(r => r.delta > 0).sort((a, b) => a.at - b.at)[0]; return V([Lines.reveal(c), top ? `${top.name} got there first.` : Lines.bank(c.id)], 250); }
     if (R.kind === 'blackjack') return V(/bust/i.test(R.correctText) ? Lines.dealerBust() : R.rows.length && R.rows.every(r => r.delta < 0) ? Lines.house() : null, 300);
     const tail = !R.rows.length ? null : R.right === 0 ? Lines.bank(c.id) : R.wrong === 0 && R.rows.length > 1 ? Lines.easy(c.id) : c.kind === 'quiz' ? Lines.fact(c) : null;
     return V([c.kind === 'quiz' ? Lines.quizAnswer(c) : prev.phase === 'judging' ? null : Lines.clipAnswer(c), tail], 250);
   }
   if (P === 'judging') return V(Lines.clipAnswer(c), 250);
-  if (P === 'leaderboard') { Sound.play('ministing', { v: 0.5 }); const lead = next.lastResult && (next.lastResult.highlights || []).find(x => x.kind === 'lead' || x.kind === 'bust'); return lead ? V(lead.text + '.', 900) : null; }
+  if (P === 'leaderboard') { Sound.play('ministing', { v: 0.5 }); const lead = next.lastResult && (next.lastResult.highlights || []).find(x => x.kind === 'loan' || x.kind === 'lead' || x.kind === 'bust'); return lead ? V(lead.text + '.', 900) : null; }
   if (P === 'finished') {
     const top = next.players.slice().sort((a, b) => b.chips - a.chips)[0]; if (!top) return;
     Sound.play('drumroll', { when: 0.7 }); Sound.play('fanfare', { when: 2.9 }); setTimeout(() => { Theatre.confetti(160); setTimeout(() => Theatre.confetti(120), 1700); }, 2900);
@@ -237,6 +258,7 @@ Sound.voice.onLength = (secs) => { // still talking when the countdown runs out?
   if (!S || !S.autoAt || !['round', 'intro', 'results', 'leaderboard'].includes(S.phase)) return;
   if (secs + 0.5 > (S.autoAt - now()) / 1000) post('extend', { seconds: secs + 0.5, phase: S.phase });
 };
+const tidyQ = (c) => c.question;
 let voMoan = 0; Sound.voice.onError = (m) => { if (Date.now() - voMoan > 60000) { voMoan = Date.now(); toast(`Voiceover: ${m}`, true); } };
 let welcomed = false;
 function welcome() { if (welcomed || !S) return; welcomed = true; Sound.music(tuneFor(S)); if (S.phase === 'lobby') setTimeout(() => { if (S.phase === 'lobby') Sound.say(S.theme === 'cheese' ? Lines.welcomeCheese() : Lines.lobby()); }, 500); }
@@ -249,30 +271,33 @@ function show(key, build) { // only rebuild (and re-animate) when it's actually 
 }
 function render() {
   if (!S) return; const clip = S.clip; const P = S.phase; Say.dress(S);
-  document.body.dataset.phase = P; const sc = sceneFor(S); const cheese = S.theme === 'cheese'; if (cheese) document.body.dataset.scene = sc; else if (sc === 'race') document.body.dataset.scene = 'race'; else { if (document.body.dataset.scene !== Scenes.name) document.body.dataset.scene = Scenes.name || 'lobby'; Scenes.set(sc); } Course.sync(sc === 'race');
+  document.body.dataset.phase = P; const sc = sceneFor(S); const cheese = S.theme === 'cheese'; if (cheese) document.body.dataset.scene = sc; else if (sc === 'race') document.body.dataset.scene = 'race'; else { if (document.body.dataset.scene !== Scenes.name) document.body.dataset.scene = Scenes.name || 'lobby'; Scenes.set(sc); } const footage = sc === 'race' && !!clip && !!clip.yt; document.body.classList.toggle('footage', footage); if (footage) Scenes.set('fire'); Course.sync(sc === 'race' && !footage); RealRace.mounts();
   $('.pot span').textContent = cheese ? (P === 'lobby' ? '' : 'Photo') : 'In the pot'; $('#pot').textContent = cheese ? (P === 'lobby' ? `${S.clipCount} photos` : `${Math.min(S.clipIndex + 1, S.clipCount)} of ${S.clipCount}`) : '£' + fmt(S.pot);
   const where = $('#where');
   if (P === 'lobby') where.replaceChildren(cheese ? '' : S.shows.length > 1 ? S.shows[S.show] : 'Doors open'); else if (P === 'finished') where.replaceChildren(cheese ? 'That\'s a wrap' : 'Cashing out');
   else where.replaceChildren(clip ? clip.round : '', clip && !clip.interlude && P !== 'round' && clip.of > 1 ? h('span', {}, `${clip.n} of ${clip.of}`) : '');
   renderPodium();
   const frameKey = `${P}|${S.show}|${S.clipIndex}|${srcFor(clip) || ''}`; if (frameKey !== lastFrameKey) { lastFrameKey = frameKey; enterPhase(); }
-  Scenes.pause(document.body.classList.contains('cinema') || sc === 'race' || cheese);
+  Scenes.pause(document.body.classList.contains('cinema') || (sc === 'race' && !footage) || cheese);
   const bets = clip && clip.kind === 'clip' && (P === 'betting' || P === 'closed');
   if (bets) { content.replaceChildren(); viewKey = ''; renderSide(); } else { side.replaceChildren(); sideKey = ''; renderContent(); }
   renderControls(); if (drawerOpen) renderDrawer();
 }
-new MutationObserver(() => Scenes.pause(document.body.classList.contains('cinema') || document.body.dataset.scene === 'race' || document.body.dataset.theme === 'cheese')).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+new MutationObserver(() => Scenes.pause(document.body.classList.contains('cinema') || (document.body.dataset.scene === 'race' && !document.body.classList.contains('footage')) || document.body.dataset.theme === 'cheese')).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 // ---- the players
 const seats = {}; const shown = {};
 function status(p) {
   const P = S.phase; const c = S.clip; const kind = c && c.kind;
   if (P === 'bj-play' || P === 'bj-dealer') { const x = S.bj && S.bj.hands.find(q => q.pid === p.id); return !x ? ['Sitting out'] : x.status === 'playing' ? ['Thinking…'] : [x.status === 'bust' ? 'Bust' : x.status === 'blackjack' ? 'Blackjack!' : `Stands on ${x.total}`, true]; }
-  if (P === 'betting' && kind === 'race' && p.locked) return [`${fmt(p.bet.amount)} on #${p.bet.answer + 1}`, true];
-  if (P === 'betting' && p.chips > 0) return p.locked ? [kind === 'blackjack' || kind === 'quiz' ? (p.bet && p.bet.sitout ? 'Sitting out' : `In for ${fmt(p.bet.amount)}`) : 'Locked in', true] : ['Thinking…'];
-  if (P === 'asking') return p.answered ? ['Answered', true] : p.bet ? [`${fmt(p.bet.amount)} riding on it`] : ['Sitting out'];
+  if (P === 'spinning') { const n = (S.rl && S.rl.hits[p.id]) || 0; return p.bet ? [n ? `${n} hit${n > 1 ? 's' : ''}!` : `${fmt(p.bet.amount)} on it`, n > 0] : ['Sitting out']; }
+  if (P === 'hl-pick' || P === 'hl-flip') { const x = S.hl && S.hl.hands.find(q => q.pid === p.id); return !x ? ['Sitting out'] : x.status === 'in' ? (P === 'hl-pick' ? (x.called ? ['Called it', true] : ['Thinking…']) : ['Still in', true]) : [x.status === 'out' ? 'Out' : x.worth ? `Took +${fmt(x.worth)}` : 'Out of it', x.status !== 'out']; }
+  if (P === 'racing' && p.bet && c.yt) return [`On ${c.runners[p.bet.answer].name}`];
+  if (P === 'betting' && kind === 'race' && p.locked) return [c.yt ? `${fmt(p.bet.amount)} on No. ${c.runners[p.bet.answer].no}` : `${fmt(p.bet.amount)} on ${c.runners[p.bet.answer].name}`, true];
+  if (P === 'betting' && p.chips > 0) return p.locked ? [['blackjack', 'quiz', 'hilo', 'blur'].includes(kind) ? (p.bet && p.bet.sitout ? 'Sitting out' : `In for ${fmt(p.bet.amount)}`) : 'Locked in', true] : ['Thinking…'];
+  if (P === 'asking') return p.answered ? ['Answered', true] : p.bet ? [`${fmt(p.bet.amount)} on it`] : ['Sitting out'];
   if (P === 'snapping') return p.snapped ? ['Photo in', true] : [c && c.mode === 'hunt' ? 'Hunting…' : 'Posing…'];
-  if (['closed', 'judging'].includes(P) && p.bet) return [`${fmt(p.bet.amount)} riding on it`];
+  if (['closed', 'judging'].includes(P) && p.bet) return [`${fmt(p.bet.amount)} on it`];
   if (P === 'results' && S.lastResult) { const r = S.lastResult.rows.find(x => x.pid === p.id); if (r && r.delta) return [signed(r.delta), false, r.delta > 0 ? 'up' : 'down']; }
   if (p.chips <= 0 && S.theme !== 'cheese') return ['Out of chips']; return [p.online ? (S.theme === 'cheese' ? 'At home' : 'At the table') : 'Phone\'s asleep'];
 }
@@ -330,7 +355,7 @@ function renderSide() {
   if (S.phase === 'betting') {
     side.replaceChildren(...[h('div', { class: 'side-head' }, h('div', { class: 'shout' }, c.banner || 'What happens next?'), timer()), capOf(c) ? h('div', { class: 'cap' }, capOf(c)) : null,
       c.type === 'choice' ? options(c) : h('div', { class: 'opts' }, h('div', { class: 'opt', style: 'grid-template-columns:1fr' }, h('span', {}, 'Type your guess on your phone. The more exact, the better.'))),
-      c.finale ? h('div', { class: 'cap' }, 'Last one. All in is allowed.') : null, credit].filter(Boolean));
+      c.finale ? h('div', { class: 'note' }, h('b', { style: 'color:var(--bulb)' }, 'Last one, so all in is allowed. '), credit ? credit.textContent : '') : credit].filter(Boolean));
   } else {
     const bets = S.players.filter(p => p.bet);
     side.replaceChildren(h('div', { class: 'side-head' }, h('div', { class: 'shout' }, 'No more bets'), S.autoAt ? h('div', { class: 'count', 'data-count': '1' }, autoLeft()) : ''),
@@ -362,6 +387,9 @@ function renderContent() {
   if (P === 'finished') return finale(at);
   if (kind === 'blackjack') return show(`bj|${S.clipIndex}|${P === 'betting' ? 'bet' : 'table'}`, () => blackjack(c));
   if (kind === 'race') return raceScreens(c, P, at);
+  if (kind === 'roulette') return Roulette.screen(c, P, at);
+  if (kind === 'hilo') return HiLo.screen(c, P, at);
+  if (kind === 'blur') return Mystery.screen(c, P, at);
   if (kind === 'quiz') return quiz(c, P, at);
   if (kind === 'selfie') return selfie(c, P, at);
   if (P === 'intro') return show(`clip|${S.clipIndex}`, () => clipCard(c, false));
@@ -417,7 +445,7 @@ function quiz(c, P, at) {
   const subject = () => h('div', { class: 'subject', style: `--n:${Math.max(8, c.category.length)}` }, Theatre.letters(c.category, 0.1, 0.03));
   if (P === 'intro' || P === 'betting') {
     if (viewKey === `subj|${S.clipIndex}|${P}`) return;
-    const again = viewKey.startsWith(`subj|${S.clipIndex}`); show(`subj|${S.clipIndex}|${P}`, () => [P === 'betting' ? timer() : null, h('div', { class: 'qf' }, h('p', { class: 'lead' }, 'The subject is'), again ? h('div', { class: 'subject', style: `--n:${Math.max(8, c.category.length)}` }, c.category) : subject(), h('p', { class: 'lead' }, P === 'intro' ? `How sure are you? Up to ${S.config.quizBetCap} chips.` : 'Place your bets. The question drops when everyone\'s in.'))]);
+    const again = viewKey.startsWith(`subj|${S.clipIndex}|`); show(`subj|${S.clipIndex}|${P}`, () => [P === 'betting' ? timer() : null, h('div', { class: 'qf' }, h('p', { class: 'lead' }, 'The subject is'), again ? h('div', { class: 'subject', style: `--n:${Math.max(8, c.category.length)}` }, c.category) : subject(), h('p', { class: 'lead' }, P === 'intro' ? `How sure are you? Up to ${S.config.quizBetCap} chips.` : 'Place your bets. The question drops when everyone\'s in.'))]);
     if (again) content.classList.remove('pop'); return;
   }
   if (P === 'asking' || P === 'closed') { const key = `ask|${S.clipIndex}|${P}`; if (viewKey === key) return; const again = viewKey.startsWith(`ask|${S.clipIndex}`); show(key, () => [P === 'asking' ? timer() : null, h('div', { class: 'qf' }, h('div', { class: 'question' }, c.question || ''), options(c, { cls: 'quiz' }))]); if (again) content.classList.remove('pop'); return; }
@@ -479,6 +507,8 @@ function blackjack(c) {
 // ---- The Race
 let paddockDraw = [];
 function raceScreens(c, P, at) {
+  if (c.yt && P === 'betting') { paddockDraw = []; return show(`paddock|${S.clipIndex}`, () => RealRace.card(c)); }
+  if (c.yt && P === 'results' && S.lastResult) { if (viewKey === at) return; return RealRace.result(c, at); }
   if (P === 'betting') { // the paddock: every horse stood in its stall, going quickly
     const own = S.race.owners; const stall = (r, i) => { const o = own[i]; const el = h('div', { class: `stall${o.length ? ' taken' : ''}`, style: o.length ? `--c:${colourOf(o[0].pid)}` : '' }); const cv = h('canvas', { width: 300, height: 250, style: 'width:100%' });
       paddockDraw.push((t) => { const g = cv.getContext('2d'); g.clearRect(0, 0, 300, 250); g.save(); g.translate(140, 238); g.scale(1.82, 1.82); RaceView.horse(g, { run: false, coat: RaceView.COATS[i % 6], silk: o.length ? colourOf(o[0].pid) : RaceView.HOUSE[i % 6], num: i + 1, t: t + i * 1.7 }); g.restore(); });
@@ -542,16 +572,16 @@ function finale(at) {
 // ------------------------------------------------------------------ the dealer's buttons
 let primary = null;
 function renderControls() {
-  const box = $('#controls'); box.replaceChildren(); primary = null; const c = S.clip; const kind = c ? c.kind : null; const P = S.phase; const last = S.clipIndex + 1 >= S.clipCount; const waiting = !S.autoAt && !S.betDeadline && !['playing', 'revealing', 'selfie-judging', 'bj-dealer', 'racing'].includes(P);
+  const box = $('#controls'); box.replaceChildren(); primary = null; const c = S.clip; const kind = c ? c.kind : null; const P = S.phase; const last = S.clipIndex + 1 >= S.clipCount; const waiting = !S.autoAt && !S.betDeadline && !['playing', 'revealing', 'selfie-judging', 'bj-dealer', 'racing', 'spinning', 'hl-flip'].includes(P);
   const btn = (label, fn, { main = false, off = false } = {}) => { box.append(h('button', { class: `btn${main ? ' primary' : ''}${main && waiting ? ' wait' : ''}`, onclick: fn, disabled: off }, label)); if (main && !off) primary = fn; };
-  const newRound = !last && c && S.clips[S.clipIndex + 1].seg !== c.seg; const nextLabel = newRound ? 'Next round' : kind === 'quiz' ? 'Next question' : kind === 'selfie' ? (S.theme === 'cheese' ? 'Next photo' : 'Next prompt') : 'Next clip'; const next = () => post(last ? 'finish' : 'next');
+  const newRound = !last && c && S.clips[S.clipIndex + 1].seg !== c.seg; const nextLabel = newRound ? 'Next round' : kind === 'quiz' ? 'Next question' : kind === 'blur' ? 'Next picture' : kind === 'selfie' ? (S.theme === 'cheese' ? 'Next photo' : 'Next prompt') : 'Next clip'; const next = () => post(last ? 'finish' : 'next');
   if (S.autoAt) box.append(h('span', { class: 'auto' }, `${S.autoLabel} in `, counter()), h('button', { class: 'btn', onclick: () => post('hold') }, 'Hold'));
   switch (P) {
     case 'lobby': btn(S.theme === 'cheese' ? 'Start snapping' : 'Deal them in', () => post('start'), { main: true, off: !S.clipCount }); break;
     case 'round': btn('Start the round', () => post('start-round'), { main: true }); btn('Skip this round', () => post('segment', { index: c.seg + 1 }), { off: !S.segments[c.seg + 1] }); break;
     case 'intro': if (kind === 'quiz') btn('Open bets', () => post('open-bets'), { main: true }); else if (kind === 'selfie') btn('Cameras out', () => post('open-bets'), { main: true }); else btn('Play clip', () => post('play'), { main: true, off: !srcFor(c) }); btn('Skip', next); break;
     case 'playing': btn('Freeze it here', () => { Player.pause(); Player.stopWatching(); post('open-bets'); }); btn('Play it again', () => { lastFrameKey = ''; render(); }); break;
-    case 'betting': btn(kind === 'blackjack' ? 'Deal' : kind === 'race' ? 'Start the race' : 'Close bets', () => post('close-bets'), { main: true }); break;
+    case 'betting': btn(['blackjack', 'hilo'].includes(kind) ? 'Deal' : kind === 'race' ? 'Start the race' : kind === 'roulette' ? 'Spin it' : 'Close bets', () => post('close-bets'), { main: true }); break;
     case 'asking': btn('Close answers', () => post('close-answers'), { main: true }); break;
     case 'snapping': btn(`Close cameras (${S.selfiesIn} in)`, () => post('close-snaps'), { main: true }); break;
     case 'selfie-judging': btn(S.theme === 'cheese' ? 'Skip photo' : 'Skip prompt', next); break;
@@ -559,10 +589,12 @@ function renderControls() {
     case 'bj-play': btn('Stand everyone', () => post('bj-stand-all'), { main: true }); break;
     case 'bj-dealer': btn('Skip to the payout', () => post('bj-settle')); break;
     case 'racing': btn('Skip to the result', () => post('race-result')); break;
-    case 'closed': btn(kind === 'quiz' ? 'Show the answer' : 'Reveal', () => post('reveal'), { main: true }); break;
+    case 'spinning': btn('Skip to the payout', () => post('rl-settle')); break;
+    case 'hl-pick': btn('Turn the card', () => post('hl-flip'), { main: true }); break;
+    case 'closed': btn(['quiz', 'blur'].includes(kind) ? 'Show the answer' : 'Reveal', () => post('reveal'), { main: true }); break;
     case 'revealing': btn('Skip to the result', () => { Player.pause(); Player.stopWatching(); post('revealed'); }); break;
     case 'judging': btn('Pay out', () => post('settle'), { main: true, off: S.aiStatus === 'thinking' }); break;
-    case 'results': if (((kind === 'quiz' || S.theme === 'cheese') && c.n < c.of) || (kind === 'blackjack' && !last)) btn(nextLabel, next, { main: true }); else btn(S.theme === 'cheese' ? 'Cheese count' : 'Chip count', () => post('leaderboard'), { main: true }); btn('Undo payout', () => post('undo'), { off: !S.canUndo }); break;
+    case 'results': if (c.n < c.of || (kind === 'blackjack' && !last)) btn(nextLabel, next, { main: true }); else btn(S.theme === 'cheese' ? 'Cheese count' : 'Chip count', () => post('leaderboard'), { main: true }); btn('Undo payout', () => post('undo'), { off: !S.canUndo }); break;
     case 'leaderboard': btn(last ? 'Crown the winner' : nextLabel, next, { main: true }); if (!last) btn('Finish here', () => post('finish')); break;
     case 'finished': btn('New game, same players', () => post('new-game', { keepPlayers: true }), { main: true }); S.shows.forEach((n, i) => i !== S.show && btn(`Play ${n}`, () => post('show', { index: i }))); btn('Back to the lobby', () => post('lobby')); break;
     default:
@@ -591,7 +623,7 @@ function renderDrawer() {
       : !S.voAvailable ? h('div', { class: 'row sub' }, 'Add ELEVENLABS_API_KEY on Render and the proper voice turns up here.') : null,
     h('h3', {}, 'Running order'), S.clips.some(c => c.kind === 'clip' && !c.yt) ? h('div', { class: 'row' }, h('span', { class: 'grow' }, 'Your clips folder'), h('button', { class: 'btn', onclick: () => pickFolder(true) }, savedDir ? 'Change folder' : 'Choose folder')) : null,
     S.segments.map(g => [h('div', { class: 'row head' }, h('span', { class: 'grow' }, g.title), h('button', { class: 'btn', onclick: () => post('segment', { index: g.index }) }, 'Play round')),
-      S.clips.map((c, i) => c.seg !== g.index || c.kind === 'blackjack' ? null : h('div', { class: 'row' }, h('span', { class: 'grow' }, c.title || `${g.title} ${i - g.from + 1}`), c.kind === 'clip' ? h('span', { class: `sub ${srcFor(c) ? '' : 'bad'}` }, srcFor(c) ? (c.yt ? 'YouTube' : 'Ready') : 'Not loaded') : null, h('button', { class: 'btn', onclick: () => post('goto', { index: i }) }, i === S.clipIndex ? 'Restart' : 'Go')))]),
+      S.clips.map((c, i) => c.seg !== g.index || ['blackjack', 'roulette', 'hilo', 'race'].includes(c.kind) ? null : h('div', { class: 'row' }, h('span', { class: 'grow' }, c.title || `${g.title} ${i - g.from + 1}`), c.kind === 'clip' ? h('span', { class: `sub ${srcFor(c) ? '' : 'bad'}` }, srcFor(c) ? (c.yt ? 'YouTube' : 'Ready') : 'Not loaded') : null, h('button', { class: 'btn', onclick: () => post('goto', { index: i }) }, i === S.clipIndex ? 'Restart' : 'Go')))]),
     h('h3', {}, 'Players'), S.players.length ? S.players.map(p => h('div', { class: 'row' }, h('span', { class: 'grow' }, p.name, ' ', h('b', {}, fmt(p.chips))), h('button', { class: 'btn', onclick: () => post('adjust', { pid: p.id, delta: S.theme === 'cheese' ? -1 : -10 }) }, S.theme === 'cheese' ? '−1' : '−10'), h('button', { class: 'btn', onclick: () => post('adjust', { pid: p.id, delta: S.theme === 'cheese' ? 1 : 10 }) }, S.theme === 'cheese' ? '+1' : '+10'), armed('kick' + p.id, 'Kick', () => post('kick', { pid: p.id })))) : h('div', { class: 'row sub' }, 'Nobody yet'),
     h('h3', {}, 'Game'), h('div', { class: 'row' }, h('span', { class: 'grow' }, 'Show the join code again'), h('button', { class: 'btn', onclick: () => post('lobby') }, 'Lobby')), h('div', { class: 'row' }, h('span', { class: 'grow' }, 'Start again, same players'), armed('ng1', 'Restart', () => post('new-game', { keepPlayers: true }))), h('div', { class: 'row' }, h('span', { class: 'grow' }, 'Wipe everything'), armed('ng0', 'Wipe', () => post('new-game', { keepPlayers: false }))),
     h('div', { class: 'row sub' }, 'Space: next step. H: hold. M: mute. F: full screen. S: these settings.')].flat(4).filter(Boolean)); d.scrollTop = top;
