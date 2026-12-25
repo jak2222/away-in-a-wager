@@ -76,9 +76,10 @@ const Theatre = (() => {
   const MAKE = {
     curtain: () => [h('div', { class: 'drape l' }), h('div', { class: 'drape r' })],
     gift: () => ['red', 'dots', 'green', 'stripe', 'red'].map((c, i) => h('div', { class: `ribbon ${c}`, style: `--i:${i}` })),
+    slab: () => { const s = h('div', { class: 'slab' }); s.innerHTML = Cheese.slab(); return [s]; }, // a mouse drags a slab of cheese across
     cards: () => Array.from({ length: 18 }, (_, i) => h('div', { class: 'wcard', style: `--x:${i % 6};--y:${Math.floor(i / 6)};--d:${(i % 6) * 0.045 + Math.floor(i / 6) * 0.07}s` })),
   };
-  const TIME = { curtain: [620, 160], gift: [520, 60], cards: [560, 60] };
+  const TIME = { curtain: [620, 160], slab: [720, 90], gift: [520, 60], cards: [560, 60] };
   function wipe(kind, mid) {
     const my = ++token;
     if (calm || document.hidden || !MAKE[kind]) { covering = busy = false; layer.className = ''; layer.replaceChildren(); mid(); return; }
@@ -96,7 +97,7 @@ const Theatre = (() => {
   // ------------------------------------------------------------------ confetti and chips in the air
   const fx = document.getElementById('fxLayer');
   function confetti(n = 110) {
-    if (calm) return; const cols = ['#ffd77a', '#fffaf0', '#d61f3c', '#1c9a62', '#ff4f79', '#6d9bff'];
+    if (calm) return; const cols = document.body.dataset.theme === 'cheese' ? ['#fff3c4', '#ffb01f', '#d7263d', '#ffe07a', '#8d7dab', '#fff6dc'] : ['#ffd77a', '#fffaf0', '#d61f3c', '#1c9a62', '#ff4f79', '#6d9bff'];
     const box = h('div', { class: 'confetti' }, Array.from({ length: n }, (_, i) => h('i', { style: `left:${Math.random() * 100}%;background:${cols[i % cols.length]};animation-delay:${(Math.random() * 0.8).toFixed(2)}s;animation-duration:${(2.4 + Math.random() * 2).toFixed(2)}s;--x:${((Math.random() - 0.5) * 30).toFixed(1)}vw;--spin:${Math.round(Math.random() * 1200 - 600)}deg;width:${(0.5 + Math.random() * 0.6).toFixed(2)}vw` })));
     fx.append(box); setTimeout(() => box.remove(), 5600);
   }

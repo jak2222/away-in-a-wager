@@ -45,6 +45,9 @@ const DEFAULTS = {
   raceBetSeconds: 45,         // The Race: time to pick a horse and back it
   raceBetCap: 20,             // The Race: most you can put on a horse
   raceSeconds: 25,            // The Race: how long the winner takes to get round
+  cheeseWin: 3,               // Say Cheese: cheeses for the best photo
+  cheeseSecond: 1,            // Say Cheese: cheeses for the runner-up
+  cheeseFast: 2,              // Say Cheese: bonus for the first proper photo in, on the timed round
   aiModel: 'claude-haiku-5-5',
   aiMaxCalls: 100,            // hard cap per server run, so a bug can't burn API credit
   voModel: 'eleven_v3',       // voiceover: ElevenLabs model, falls back to eleven_multilingual_v2 if the account can't use it
@@ -89,8 +92,11 @@ function newId() { return crypto.randomBytes(6).toString('hex'); }
 let clips = [];
 let segments = [];
 let clipsError = null;
-const SHOWS = ['show.json', 'show-2.json'].filter(f => fs.existsSync(path.join(ROOT, f)));
+const SHOWS = ['show.json', 'show-2.json', 'show-3.json'].filter(f => fs.existsSync(path.join(ROOT, f)));
 let showNames = [];
+let theme = 'casino';                // 'casino', or 'cheese' for Say Cheese: no betting, just photos and wedges of cheese
+const themeOf = (i) => { const t = (readJSON(path.join(ROOT, SHOWS[i] || SHOWS[0]), null) || {}).theme; return t === 'cheese' ? 'cheese' : 'casino'; };
+const startingScore = (t) => (t === 'cheese' ? 0 : config.startingChips);
 const pad2 = (n) => String(n).padStart(2, '0');
 function readList(name) {
   const raw = JSON.parse(fs.readFileSync(path.join(ROOT, name), 'utf8'));
@@ -141,6 +147,10 @@ function normSelfie(x, i) {
     prompt: String(x.prompt || 'Pull your best face'), title: String(x.prompt || ''),
     caption: String(x.prompt || 'Pull your best face'),
     brief: String(x.brief || ''),
+    find: String(x.find || ''), double: !!x.double,       // Say Cheese extras: something to grab, a picture to copy, a before and after
+    image: x.image && x.image.file ? { file: String(x.image.file), aspect: Number(x.image.aspect) || 1, credit: String(x.image.credit || ''), alt: String(x.image.alt || '') } : null,
+    film: x.film && /^https:\/\/upload\.wikimedia\.org\//.test(x.film.src || '') ? x.film : null,
+    toon: String(x.toon || ''), before: String(x.before || ''), after: String(x.after || ''),
     finale: false,
   };
 }
@@ -150,7 +160,7 @@ function loadClips() {
     const show = readJSON(path.join(ROOT, SHOWS[(game && game.show) || 0] || SHOWS[0]), null);
     showNames = SHOWS.map((f, i) => (readJSON(path.join(ROOT, f), null) || {}).name || `Game ${i + 1}`);
     const segs = show && Array.isArray(show.segments) && show.segments.length ? show.segments : [{ type: 'clips', title: 'What Happens Next' }];
-    const items = []; const segList = [];
+    const items = []; const segList = []; theme = show && show.theme === 'cheese' ? 'cheese' : 'casino';
     for (const raw of segs) {
       const type = ['clips', 'quickfire', 'selfie', 'blackjack', 'race'].includes(raw.type) ? raw.type : 'clips';
       let list = [];
@@ -164,7 +174,7 @@ function loadClips() {
       else if (type === 'race') {
         const runners = (Array.isArray(raw.runners) ? raw.runners : []).slice(0, 8).map((x, i) => ({ name: String(x.name || `Horse ${i + 1}`), odds: Math.max(1, Math.min(20, Number(x.odds) || 3)), form: String(x.form || '') }));
         if (runners.length >= 2) list = [{ kind: 'race', type: 'choice', id: `RACE-${segList.length + 1}`, title: String(raw.race || 'The Race'), caption: String(raw.race || 'The Race'), runners, options: runners.map(x => x.name), finale: false }];
-      } else list = readList(raw.file || 'selfies.json').map(normSelfie);
+      } else list = (Array.isArray(raw.photos) ? raw.photos : readList(raw.file || 'selfies.json')).map(normSelfie);
       if (Number.isInteger(raw.skip) && raw.skip > 0) list = list.slice(raw.skip);
       if (Number.isInteger(raw.take) && raw.take > 0) list = list.slice(0, raw.take);
       if (!list.length) continue;
@@ -174,13 +184,14 @@ function loadClips() {
       const roundNo = interlude ? null : segList.filter(x => !x.interlude).length + 1;
       segList.push({
         index: segIndex, type, title, interlude, roundNo, vo: String(raw.vo || ''),
-        scene: { clips: /fail/i.test(title) ? 'aurora' : 'cinema', quickfire: 'fire', selfie: 'booth', blackjack: 'felt', race: 'race' }[type],
+        mode: String(raw.mode || ''), seconds: Math.max(0, Number(raw.seconds) || 0),
+        scene: theme === 'cheese' ? `c${(roundNo - 1) % 5 + 1}` : { clips: /fail/i.test(title) ? 'aurora' : 'cinema', quickfire: 'fire', selfie: 'booth', blackjack: 'felt', race: 'race' }[type],
         banner: String(raw.banner || (type === 'clips' ? 'What happens next?' : '')),
         rules: Array.isArray(raw.rules) ? raw.rules.map(String).slice(0, 4) : interlude ? ['One hand each, all against the dealer', 'Blackjack pays 3 to 2', `Max ${config.bjBetCap} chips`] : [],
         from: items.length, count: list.length,
       });
       list.forEach((it, k) => {
-        it.seg = segIndex; it.n = k + 1; it.of = list.length; it.round = title; it.roundNo = roundNo; it.interlude = interlude;
+        it.seg = segIndex; it.n = k + 1; it.of = list.length; it.round = title; it.roundNo = roundNo; it.interlude = interlude; it.mode = String(raw.mode || '');
         items.push(it);
       });
     }
@@ -205,7 +216,7 @@ function lastOfSegment() { const c = currentClip(); return !c || c.n >= c.of; }
 function freshGame(keepPlayers) {
   const players = {};
   if (keepPlayers && game) {
-    for (const p of Object.values(game.players)) players[p.id] = Object.assign({}, p, { chips: config.startingChips });
+    for (const p of Object.values(game.players)) players[p.id] = Object.assign({}, p, { chips: startingScore(themeOf(game.show)) });
   }
   return {
     phase: 'lobby',
@@ -254,7 +265,7 @@ function save() {
 function playersInOrder() {
   return Object.values(game.players).sort((a, b) => a.joinedAt - b.joinedAt);
 }
-function activePlayers() { return playersInOrder().filter(p => p.chips > 0); }
+function activePlayers() { return playersInOrder().filter(p => p.chips > 0 || theme === 'cheese'); }
 
 function betLimits(chips, clip) {
   if (chips <= 0) return { min: 0, max: 0 };
@@ -483,26 +494,35 @@ function openSnaps() {
   cancelAuto();
   binSelfies();
   game.selfie = null; game.lastResult = null;
-  game.betTotal = config.selfieSeconds;
-  game.betDeadline = Date.now() + config.selfieSeconds * 1000;
+  const secs = (currentSeg() && currentSeg().seconds) || config.selfieSeconds;
+  game.betTotal = secs;
+  game.betDeadline = Date.now() + secs * 1000;
   game.phase = 'snapping';
   clearTimeout(betTimer);
-  betTimer = setTimeout(() => { if (game.phase === 'snapping') { closeSnaps(); broadcast(); } }, config.selfieSeconds * 1000 + 300);
+  betTimer = setTimeout(() => { if (game.phase === 'snapping') { closeSnaps(); broadcast(); } }, secs * 1000 + 300);
 }
 function closeSnaps() {
   clearTimeout(betTimer);
   game.betDeadline = null;
   const entries = playersInOrder().filter(p => selfies[p.id]).map(p => p.id);
-  game.selfie = { entries, order: entries.slice(), roasts: {}, winner: null, reason: '', status: 'thinking' };
+  game.selfie = { times: Object.fromEntries(entries.map(id => [id, selfies[id].at])), entries, order: entries.slice(), roasts: {}, winner: null, second: null, skipped: [], reason: '', status: 'thinking' };
+  // a before and after: the after gets shown while Claude judges, so don't cut it off
+  const item = currentClip(); const f = item.film;
+  game.selfie.holdUntil = Date.now() + (item.mode !== 'after' ? 0 : f ? (f.to - f.from) / (f.rate || 1) * 1000 + 6500 : 7500);
   game.phase = 'selfie-judging';
   runSelfieJudge();
 }
 function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 function toGallery() {
-  const sv = game.selfie;
+  const sv = game.selfie; const wait = (sv.holdUntil || 0) - Date.now();
+  if (wait > 0) { // the after's still on screen
+    sv.holdUntil = 0; clearTimeout(betTimer);
+    betTimer = setTimeout(() => { if (game.phase === 'selfie-judging' && game.selfie === sv) { toGallery(); broadcast(); } }, wait);
+    return;
+  }
   if (sv.winner) sv.order = shuffle(sv.entries.filter(id => id !== sv.winner)).concat([sv.winner]); // winner revealed last
   game.phase = 'gallery';
-  if (sv.winner) scheduleAuto(sv.order.length * config.selfieRevealSeconds + 9, 'Pay the winner', () => { if (game.phase === 'gallery') crown(game.selfie.winner); });
+  if (sv.winner) scheduleAuto(sv.order.length * config.selfieRevealSeconds + 9, theme === 'cheese' ? 'Handing over the cheese' : 'Pay the winner', () => { if (game.phase === 'gallery') crown(game.selfie.winner); });
 }
 async function runSelfieJudge() {
   const item = currentClip(); const sv = game.selfie;
@@ -512,7 +532,8 @@ async function runSelfieJudge() {
   const token = ++aiToken;
   broadcast();
   const refs = sv.entries.map((pid, i) => ({ ref: `p${i + 1}`, pid }));
-  const system = 'You are the judge of the Selfie round in Away in a Wager, a Christmas party betting game. Everyone took a photo for the same prompt. '
+  const cheese = theme === 'cheese';
+  const system = cheese ? cheeseJudge(item) : 'You are the judge of the Selfie round in Away in a Wager, a Christmas party betting game. Everyone took a photo for the same prompt. '
     + 'Pick exactly ONE winner using the judging brief. Your decision is final and you deliver it with total, ridiculous authority. '
     + 'Write a roast for every photo: at most 14 words, cheeky, British English, no swearing. '
     + 'Roast the performance only: the expression, the commitment, the pose, the props, the chaos in the background. '
@@ -520,7 +541,15 @@ async function runSelfieJudge() {
     + 'A photo with no attempt at the prompt (blank, a ceiling, a thumb) cannot win, and its roast can say so. '
     + 'The winner reason is one line, at most 18 words, as if announcing a prestigious award. '
     + 'Reply with JSON only, exactly: {"winner":"p1","reason":"...","roasts":[{"ref":"p1","roast":"..."}]}';
-  const content = [{ type: 'text', text: `Prompt: ${item.prompt}` + (item.brief ? `\nJudging brief: ${item.brief}` : '') + `\n${refs.length} photos follow.` }];
+  const content = [];
+  if (item.image) { // show Claude the painting everyone's copying
+    const pic = await refImage(item);
+    content.push({ type: 'text', text: `The picture everyone is copying (${item.image.credit}). What is in it: ${item.image.alt}` });
+    if (pic) content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: pic.toString('base64') } });
+    if (token !== aiToken || game.phase !== 'selfie-judging') return;
+  }
+  if (item.after) content.push({ type: 'text', text: `The BEFORE everyone was shown: ${item.before}\nThe real AFTER, which they had to guess: ${item.after}` });
+  content.push({ type: 'text', text: `Prompt: ${item.find ? `Grab this: ${item.find}. Then: ` : ''}${item.prompt}` + (item.brief ? `\nJudging brief: ${item.brief}` : '') + `\n${refs.length} photos follow.` });
   for (const r of refs) {
     content.push({ type: 'text', text: `Photo ${r.ref}:` });
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: selfies[r.pid].buf.toString('base64') } });
@@ -539,6 +568,10 @@ async function runSelfieJudge() {
     }
     const win = refs.find(x => x.ref === j.winner);
     if (!win) throw new Error('The judge picked nobody');
+    if (cheese) {
+      sv.skipped = (Array.isArray(j.skipped) ? j.skipped : []).map(x => refs.find(y => y.ref === x)).filter(x => x && x !== win).map(x => x.pid);
+      const two = refs.find(x => x.ref === j.second); if (two && two !== win && !sv.skipped.includes(two.pid)) sv.second = two.pid;
+    }
     sv.winner = win.pid; sv.reason = clean(j.reason, 160); sv.status = 'done';
     toGallery();
   } catch (e) {
@@ -549,7 +582,49 @@ async function runSelfieJudge() {
   }
   broadcast();
 }
+// what Claude's told when it's judging Say Cheese
+function cheeseJudge(item) {
+  const job = { hunt: 'Everyone raced to find an object and then acted out a film scene with it.', animal: 'Everyone did their best impression of an animal.', copy: 'Everyone tried to match the pose and expression in a famous painting.', after: 'Everyone saw a BEFORE picture and posed what they thought the AFTER would be.' }[item.mode] || 'Everyone acted out the same situation.';
+  return 'You are the judge of Say Cheese, a silly Christmas photo game played by friends and family. ' + job + ' '
+    + 'Pick exactly ONE winner and, if there are three or more photos, ONE runner-up, using the judging brief. Your decision is final and you deliver it with total, ridiculous authority. '
+    + 'Write a roast for every photo: at most 14 words, cheeky, British English, no swearing. An occasional cheese or mouse pun is welcome, never forced. '
+    + 'Roast the performance only: the expression, the commitment, the pose, the props, the chaos in the background. '
+    + 'Never comment on anyone\'s looks, body, weight, age, skin, hair, gender, or anything else they cannot change. Never guess who anyone is. '
+    + 'List in "skipped" any photo with no attempt at the prompt (blank, a ceiling, a thumb' + (item.find ? ', or no object in the shot' : '') + '). A skipped photo cannot win or come second, unless every photo is one. '
+    + 'The winner reason is one line, at most 18 words, as if announcing a prestigious award. '
+    + 'Reply with JSON only, exactly: {"winner":"p1","second":"p2","skipped":[],"reason":"...","roasts":[{"ref":"p1","roast":"..."}]}';
+}
+// Say Cheese scoring: best photo, runner-up, and a bonus for the first proper photo in on the timed round
+function crownCheese(pid) {
+  const item = currentClip(); const sv = game.selfie; const p = game.players[pid]; if (!p) throw new Error('Pick a winner first');
+  if (sv.winner !== pid) { sv.winner = pid; if (sv.second === pid) sv.second = null; }
+  const x = item.double ? 2 : 1; const beforeChips = Object.fromEntries(Object.values(game.players).map(q => [q.id, q.chips])); game.undo = { players: beforeChips };
+  const got = {}; const give = (id, n, why) => { if (!id || !game.players[id]) return; (got[id] = got[id] || []).push({ n, why }); game.players[id].chips += n; };
+  give(pid, config.cheeseWin * x, 'Best photo'); give(sv.second, config.cheeseSecond * x, 'Runner-up');
+  const quick = item.mode === 'hunt' ? sv.entries.filter(id => !sv.skipped.includes(id)).sort((a, b) => (sv.times[a] || 0) - (sv.times[b] || 0))[0] : null; give(quick, config.cheeseFast * x, 'Fastest');
+  const rows = Object.entries(got).map(([id, w]) => ({ pid: id, name: game.players[id].name, answer: null, amount: 0, auto: false, correct: id === pid, before: beforeChips[id], delta: w.reduce((t, y) => t + y.n, 0), after: game.players[id].chips, why: w.map(y => y.why), note: id === pid ? sv.reason : '' })).sort((a, b) => b.delta - a.delta);
+  const cards = highlights(rows, beforeChips, 1, 0).filter(c => c.kind === 'lead');
+  if (quick && quick !== pid) cards.push({ kind: 'win', text: `${game.players[quick].name} was quickest off the mark` });
+  game.lastResult = { kind: 'selfie', clipId: item.id, right: 1, wrong: Math.max(0, sv.entries.length - 1), raw: 0, multiplier: 0, capped: false, correctText: `${p.name} wins it`, correctIndex: null, reason: sv.reason, winner: pid, prize: config.cheeseWin * x, rows, beforeChips, highlights: cards };
+  game.roundsPlayed += 1; game.phase = 'results';
+  if (lastOfSegment()) scheduleAuto(config.resultsSeconds, 'Cheese count', () => { if (game.phase === 'results') game.phase = 'leaderboard'; });
+  else scheduleAuto(config.resultsSeconds, 'Next photo', () => { if (game.phase === 'results') nextItem(); });
+}
+// the paintings: out of copyright, fetched from Wikimedia Commons once and kept in memory. A copy in public/cheese/ wins if there is one.
+const COMMONS = (process.env.COMMONS_BASE_URL || 'https://commons.wikimedia.org').replace(/\/$/, '');
+const refUrl = (item) => `${COMMONS}/wiki/Special:FilePath/${encodeURIComponent(item.image.file)}?width=960`;
+const refCache = {};
+function refImage(item) {
+  const own = path.join(PUBLIC_DIR, 'cheese', `${item.id}.jpg`);
+  if (fs.existsSync(own)) return Promise.resolve(fs.readFileSync(own));
+  if (!refCache[item.id]) refCache[item.id] = fetch(refUrl(item), { headers: { 'User-Agent': 'AwayInAWager/1.0 (https://github.com/jak2222/away-in-a-wager)' }, signal: AbortSignal.timeout(15000) })
+    .then(async (r) => { if (!r.ok || !/jpeg/.test(r.headers.get('content-type') || '')) throw new Error(`Commons ${r.status}`); return Buffer.from(await r.arrayBuffer()); })
+    .catch((e) => { console.error('Painting didn\'t load:', e.message); delete refCache[item.id]; return null; });
+  return refCache[item.id];
+}
+function fetchRefs() { for (const c of clips) if (c.image) refImage(c); }
 function crown(pid) {
+  if (theme === 'cheese') return crownCheese(pid);
   const item = currentClip(); const sv = game.selfie;
   const p = game.players[pid];
   if (!p) throw new Error('Pick a winner first');
@@ -914,7 +989,11 @@ const hostActions = {
     const i = Number(body.index);
     if (!Number.isInteger(i) || !SHOWS[i]) throw new Error('No such game');
     clearTimeout(betTimer);
-    game.show = i; loadClips(); resetClipState(); game.clipIndex = 0; game.roundCardFor = null; game.betDeadline = null; game.phase = 'lobby';
+    const from = themeOf(game.show), to = themeOf(i);
+    if (from !== to) for (const p of Object.values(game.players)) { // chips and cheese are kept apart, so swapping games never touches the other score
+      p.saved = Object.assign({}, p.saved, { [from]: p.chips }); p.chips = Number.isFinite(p.saved[to]) ? p.saved[to] : startingScore(to);
+    }
+    game.show = i; loadClips(); resetClipState(); game.clipIndex = 0; if (to === 'cheese') fetchRefs(); game.roundCardFor = null; game.betDeadline = null; game.phase = 'lobby';
   },
   finish() { clearTimeout(betTimer); game.phase = 'finished'; },
   lobby() { clearTimeout(betTimer); game.phase = 'lobby'; },
@@ -933,6 +1012,7 @@ const hostActions = {
     for (const [id, p] of Object.entries(g.players)) {
       if (!p || typeof p !== 'object' || !/^[a-f0-9]{6,32}$/.test(id)) continue;
       players[id] = { id, name: cleanName(p.name) || 'Player', chips: Math.max(0, Math.round(Number(p.chips) || 0)), joinedAt: Number(p.joinedAt) || Date.now() };
+      if (p.saved && typeof p.saved === 'object') for (const t of ['casino', 'cheese']) if (Number.isFinite(p.saved[t])) players[id].saved = Object.assign({}, players[id].saved, { [t]: Math.max(0, Math.round(p.saved[t])) });
     }
     clearTimeout(betTimer);
     loadClips();
@@ -959,7 +1039,16 @@ function publicClip(clip, withAnswer) {
     if (withAnswer) Object.assign(base, { answer: clip.answer, fact: clip.fact });
     return base;
   }
-  if (clip.kind === 'selfie') return Object.assign(base, { prompt: clip.prompt });
+  if (clip.kind === 'selfie') {
+    Object.assign(base, { prompt: clip.prompt, mode: clip.mode, double: clip.double });
+    if (clip.mode === 'hunt' && !withAnswer && ['round', 'intro'].includes(game.phase)) return Object.assign(base, { prompt: 'Get ready to run', caption: '' }); // no head starts
+    if (clip.find) base.find = clip.find;
+    if (clip.image) base.image = { url: `/ref/${clip.id}.jpg`, aspect: clip.image.aspect, credit: clip.image.credit, alt: clip.image.alt };
+    if (clip.film) base.film = withAnswer ? clip.film : { still: true };
+    if (clip.toon) base.toon = clip.toon;
+    if (withAnswer && clip.after) base.after = clip.after;
+    return base;
+  }
   if (clip.kind === 'blackjack') return Object.assign(base, { interlude: true });
   if (clip.kind === 'race') return Object.assign(base, { runners: clip.runners, options: clip.options });
   base.roundNo = clip.roundNo;
@@ -972,14 +1061,16 @@ function publicClip(clip, withAnswer) {
   });
   return base;
 }
+const clip0 = () => currentClip();
 function selfieView(forHost) {
   const sv = game.selfie;
   if (!sv) return null;
   const name = (id) => (game.players[id] ? game.players[id].name : '?');
   const v = { status: sv.status, count: sv.entries.length };
+  const quick = clip0() && clip0().mode === 'hunt' ? sv.entries.filter(id => !(sv.skipped || []).includes(id)).sort((a, b) => sv.times[a] - sv.times[b])[0] : null;
   if (forHost) Object.assign(v, {
     entries: sv.entries.map(id => ({ pid: id, name: name(id) })),
-    order: sv.order, roasts: sv.roasts, winner: sv.winner, reason: sv.reason,
+    order: sv.order, roasts: sv.roasts, winner: sv.winner, reason: sv.reason, second: sv.second || null, quick: quick || null,
     revealSeconds: config.selfieRevealSeconds,
   });
   return v;
@@ -997,7 +1088,7 @@ function hostView() {
     clipCount: clips.length,
     clips: clips.map(c => ({ id: c.id, kind: c.kind, seg: c.seg, file: c.file, yt: c.yt, title: c.title || '', type: c.type, available: clipFileExists(c), finale: c.finale })),
     segments,
-    show: game.show || 0, shows: showNames,
+    theme, show: game.show || 0, shows: showNames,
     sceneVideos: sceneVideos(),
     voAvailable: voAvailable(), voVoice: config.voVoice,
     betTotal: game.betTotal,
@@ -1030,7 +1121,7 @@ function playerView(pid) {
   const clip = currentClip();
   const view = {
     role: 'player',
-    build: BUILD,
+    build: BUILD, theme,
     serverNow: Date.now(),
     phase: game.phase,
     known: !!me,
@@ -1059,6 +1150,7 @@ function playerView(pid) {
         mine: row ? { correct: row.correct, delta: row.delta, amount: row.amount, auto: row.auto, note: row.note } : null,
         correctText: game.lastResult.correctText, multiplier: game.lastResult.multiplier,
         right: game.lastResult.right, wrong: game.lastResult.wrong,
+        rows: theme === 'cheese' ? game.lastResult.rows.map(x => ({ name: x.name, delta: x.delta, why: x.why, me: x.pid === pid })) : undefined,
         kind: game.lastResult.kind, reason: game.lastResult.reason || '', prize: game.lastResult.prize || 0,
         outcome: row ? row.answer : null, place: row ? row.place || null : null,
         iWon: game.lastResult.winner === pid,
@@ -1145,7 +1237,7 @@ function serveFile(req, res, baseDir, rel) {
   fs.stat(filePath, (err, st) => {
     if (err || !st.isFile()) return sendJSON(res, 404, { error: 'Not found' });
     const type = MIME[path.extname(filePath).toLowerCase()] || 'application/octet-stream';
-    const keep = /[\\/](fonts|media|scenes)[\\/]/.test(filePath); // fonts, sounds and loops don't change mid-game
+    const keep = /[\\/](fonts|media|scenes|cheese)[\\/]/.test(filePath); // fonts, sounds and loops don't change mid-game
     const headers = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': keep ? 'public, max-age=86400' : 'no-cache' };
     const range = req.headers.range;
     if (range) {
@@ -1211,7 +1303,7 @@ async function handleApi(req, res, url) {
       name = `${name.slice(0, 13)} ${n}`;
     }
     const pid = newId();
-    game.players[pid] = { id: pid, name, chips: config.startingChips, joinedAt: Date.now() };
+    game.players[pid] = { id: pid, name, chips: startingScore(theme), joinedAt: Date.now() };
     broadcast();
     return sendJSON(res, 200, { pid, name });
   }
@@ -1360,6 +1452,13 @@ const server = http.createServer((req, res) => {
     if (!shot) return sendJSON(res, 404, { error: 'Gone' });
     res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'Content-Length': shot.buf.length });
     return res.end(shot.buf);
+  }
+  if (p.startsWith('/ref/')) { // a painting for the Copycat round
+    const item = clips.find(c => c.image && `${c.id}.jpg` === decodeURIComponent(p.slice(5))); if (!item) return sendJSON(res, 404, { error: 'No such picture' });
+    return void refImage(item).then((buf) => {
+      if (!buf) { res.writeHead(302, { Location: refUrl(item), 'Cache-Control': 'no-store' }); return res.end(); } // let the browser try for itself
+      res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600', 'Content-Length': buf.length }); res.end(buf);
+    });
   }
   if (p.startsWith('/static/')) return serveFile(req, res, PUBLIC_DIR, p.slice('/static/'.length));
   if (p === '/play' || p === '/play/') return serveFile(req, res, PUBLIC_DIR, 'play.html');

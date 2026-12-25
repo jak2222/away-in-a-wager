@@ -29,7 +29,7 @@ function h(tag, attrs, ...kids) {
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else el.setAttribute(k, v === true ? '' : v);
   }
-  for (const kid of kids.flat()) {
+  for (const kid of kids.flat(3)) {
     if (kid === null || kid === undefined || kid === false) continue;
     el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
   }
@@ -64,8 +64,9 @@ async function api(route, body) {
 // ------------------------------------------------------------------ screens
 function render() {
   if (!V) return;
-  const me = V.me;
-  document.body.dataset.scene = V.phase === 'lobby' ? 'lobby' : V.phase === 'finished' || V.phase === 'leaderboard' ? 'velvet' : (V.segment && V.segment.scene) || 'lobby';
+  const me = V.me; const cheese = V.theme === 'cheese';
+  if (document.body.dataset.theme !== V.theme) { document.body.dataset.theme = V.theme; document.title = $('.logo').textContent = cheese ? 'Say Cheese' : 'Away in a Wager'; document.querySelector('meta[name=theme-color]').content = cheese ? '#d7263d' : '#fffaf0'; screenKey = ''; }
+  document.body.dataset.scene = cheese ? (['lobby', 'finished', 'leaderboard'].includes(V.phase) || !V.segment ? 'gold' : V.segment.scene) : V.phase === 'lobby' ? 'lobby' : V.phase === 'finished' || V.phase === 'leaderboard' ? 'velvet' : (V.segment && V.segment.scene) || 'lobby';
   $('#stack').classList.toggle('hide', !me);
   if (me) $('#stackNum').textContent = fmt(me.chips);
 
@@ -78,7 +79,7 @@ function render() {
   else if (!pid) key = 'join';
   else if (V.phase === 'finished') key = 'finished';
   else if (V.phase === 'results' && V.result) key = 'result';
-  else if (me.chips <= 0 && V.phase !== 'leaderboard') key = 'bust';
+  else if (me.chips <= 0 && V.phase !== 'leaderboard' && !cheese) key = 'bust';
   else if (V.phase === 'betting') key = me.bet ? 'locked' : 'bet';
   else if (V.phase === 'asking') key = !me.bet ? 'wait:asking' : answered ? 'answered' : 'answer';
   else if (V.phase === 'snapping') key = me.snapped ? 'snapped' : 'snap';
@@ -101,6 +102,7 @@ function render() {
 
 function build(key) {
   const me = V.me; const clip = V.clip;
+  if (V.theme === 'cheese') { const c = cheeseBuild(key, me, clip); if (c) return c; }
   if (key === 'join') return joinScreen();
   if (key === 'lost') {
     return h('div', { class: 'card center' },
@@ -263,8 +265,40 @@ function build(key) {
 
 function standings() {
   const sorted = V.players.slice().sort((a, b) => b.chips - a.chips);
-  return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, 'The table'),
+  return h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, V.theme === 'cheese' ? 'Cheese so far' : 'The table'),
     h('ul', { class: 'seatlist', id: 'seatlist' }, sorted.map(p => h('li', { class: p.me ? 'me' : '' }, h('span', {}, p.name), h('span', {}, fmt(p.chips))))));
+}
+
+// ------------------------------------------------------------------ Say Cheese
+function critter(opts) { const d = h('div', { class: 'critter' }); d.innerHTML = Cheese.stand(opts); return d; }
+const cheeses = (n) => `${fmt(n)} ${n === 1 ? 'cheese' : 'cheeses'}`;
+function refPic(clip) { // the painting to copy, or the "before"
+  if (clip.image) return h('img', { src: clip.image.url, alt: clip.image.alt });
+  if (clip.toon) { const d = h('div', {}); d.innerHTML = Cheese.toon('before'); return d; }
+  return clip.film ? h('img', { src: `/static/cheese/${clip.id}-before.jpg`, alt: '' }) : null;
+}
+function cheeseBuild(key, me, clip) {
+  if (key === 'lost') return h('div', { class: 'card center' }, critter({ eyes: 'wide', mouth: 'o' }), h('h2', {}, 'Hang tight'), h('p', {}, 'We\'ve lost track of which hole you live in. If the game\'s being put back, you\'ll pop up again in a moment.'), h('button', { class: 'btn mt', onclick: () => { pid = ''; store.del('aiaw-pid'); screenKey = ''; render(); } }, 'Join as a new mouse'));
+  if (key === 'snapped') return h('div', {}, h('div', { class: 'card center' }, h('span', { class: 'locked-badge' }, 'Photo in'), shot ? h('img', { class: 'shot', src: shot, alt: '' }) : critter({}), h('p', { class: 'mt' }, clip.mode === 'after' ? 'Eyes on the telly. The after\'s coming.' : 'Claude sniffs them all at once. Its word is final.'), h('p', { id: 'waitingOn' }, '')));
+  if (key === 'result') {
+    const R = V.result; const mine = (R.rows || []).find(x => x.me); if (mine) buzz([40, 50, 40, 50, 160]);
+    return h('div', {}, h('div', { class: 'card center' }, critter(R.iWon ? { hat: 'crown', arms: [[-54, -176], [54, -176]] } : mine ? { mouth: 'grin', arms: [[-60, -110], [60, -110]] } : { eyes: 'shut', mouth: 'flat' }),
+      h('h2', {}, R.iWon ? 'Best photo!' : mine ? 'You got some cheese' : R.correctText), mine ? h('div', { class: 'delta up' }, `+${mine.delta}`) : null, R.reason ? h('p', { style: 'font-style:italic' }, `“${R.reason}”`) : null,
+      (R.rows || []).map(x => h('div', { class: 'got' }, h('span', {}, `${x.me ? 'You' : x.name}: ${x.why.join(', ').toLowerCase()}`), h('b', {}, `+${x.delta}`)))), standings());
+  }
+  if (key === 'finished') {
+    const top = V.players.slice().sort((a, b) => b.chips - a.chips)[0]; const won = top && top.me;
+    return h('div', {}, h('div', { class: 'card center' }, critter(won ? { hat: 'crown', arms: [[-54, -176], [54, -176]], front: Cheese.wedge(4, -238, 1.1) } : { mouth: 'smile' }), h('h1', {}, won ? 'You\'re the big cheese!' : `${top ? top.name : 'Nobody'} is the big cheese`), h('p', {}, `You finished ${ordinal(me.rank)} with ${cheeses(me.chips)}.`)), standings());
+  }
+  if (key === 'wait:intro' || key === 'wait:gallery' || key === 'wait:selfie-judging' || key === 'wait:lobby' || key === 'wait:leaderboard') {
+    const hunt = clip && clip.mode === 'hunt';
+    const [head, line, art] = { 'wait:lobby': ['You\'re in', 'Get comfy. It starts in a minute.', { mouth: 'grin' }], 'wait:gallery': ['Eyes on the telly', 'The photos are going up…', { eyes: 'wide', mouth: 'o' }],
+      'wait:selfie-judging': clip && clip.mode === 'after' ? ['Eyes on the telly', 'Here comes the after…', { eyes: 'wide', mouth: 'o' }] : ['Claude\'s having a sniff', 'Try to look like a winner.', { eyes: 'sly', mouth: 'smile' }], 'wait:leaderboard': ['Cheese count', 'Check the telly.', { mouth: 'smile' }],
+      'wait:intro': hunt ? ['On your marks…', 'You\'re about to be told to find something. The clock starts the second you see it.', { eyes: 'wide', mouth: 'smile', tilt: -6 }] : [clip.prompt, 'Your camera opens in a sec.', null] }[key];
+    const pic = key === 'wait:intro' ? refPic(clip) : null;
+    return h('div', {}, h('div', { class: 'card center' }, art ? critter(art) : null, h('div', { class: 'eyebrow' }, key === 'wait:lobby' ? `Welcome home, ${me.name}` : clip ? `${clip.round}, ${clip.n} of ${clip.of}` : ''), h('h2', {}, head), h('p', {}, line), pic ? h('div', { class: 'ref' }, pic) : null), key === 'wait:intro' ? null : standings());
+  }
+  return null;
 }
 
 function joinScreen() {
@@ -284,11 +318,12 @@ function joinScreen() {
   };
   go.addEventListener('click', submit);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
+  const cheese = V.theme === 'cheese'; if (cheese) go.textContent = 'Move in';
   return h('div', {},
-    h('div', { class: 'card' },
-      h('div', { class: 'eyebrow' }, 'Tonight\'s table'),
-      h('h1', {}, 'Take a seat'),
-      h('p', {}, 'Everyone starts with 100 chips. Most chips at the end takes the pot.'),
+    h('div', { class: 'card' }, cheese ? critter({ hat: 'crown', arms: [[-42, -96], [42, -96]], front: Cheese.camera(0, -98, 0.92) }) : null,
+      h('div', { class: 'eyebrow' }, cheese ? 'Daft photos, for cheese' : 'Tonight\'s table'),
+      h('h1', {}, cheese ? 'Find a hole' : 'Take a seat'),
+      h('p', {}, cheese ? 'You\'ll need your face and your camera. Claude picks the best photo every time.' : 'Everyone starts with 100 chips. Most chips at the end takes the pot.'),
       h('div', { class: 'mt' }, input), go, err));
 }
 
@@ -456,6 +491,7 @@ function answerScreen() {
 // The camera runs inside the page (live preview + shutter) rather than handing off to the phone's camera app,
 // which can come back black. If the browser won't share the camera, you can pick a photo instead.
 let camStream = null;
+let camOk = false, camFacing = 'user'; // once the camera's worked, open it straight away next time
 function stopCamera() { if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; } }
 function toJpeg(source, w, hgt, mirror, portrait) {
   let sx = 0, sy = 0, sw = w, sh = hgt;
@@ -486,6 +522,8 @@ function snapScreen() {
   video.muted = true; video.setAttribute('playsinline', '');
   const picker = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
   const shutter = h('button', { class: 'shutter', 'aria-label': 'Take the photo' });
+  const timerBtn = h('button', { class: 'mini' }, '5 sec timer'), flipBtn = h('button', { class: 'mini' }, 'Flip camera'); const count = h('div', { class: 'cam-count' }); let counting = 0;
+  const cheese = V.theme === 'cheese'; const ref = cheese ? refPic(clip) : null;
   const openBtn = h('button', { class: 'btn primary mt' }, '📸  Open camera');
   const sendBtn = h('button', { class: 'btn primary mt hide' }, 'Send it');
   const retakeBtn = h('button', { class: 'btn mt hide' }, 'Retake');
@@ -493,9 +531,9 @@ function snapScreen() {
 
   const show = (mode) => { // 'idle' | 'live' | 'shot'
     stage.replaceChildren();
-    if (mode === 'live') stage.append(h('div', { class: 'cam-wrap' }, video, h('div', { class: 'cam-hint' }, clip.prompt)), shutter);
+    if (mode === 'live') stage.append(h('div', { class: 'cam-wrap' }, video, ref ? h('div', { class: 'cam-ref' }, ref) : null, h('div', { class: 'cam-hint' }, clip.prompt), count), h('div', { class: 'cam-row' }, flipBtn, shutter, timerBtn));
     else if (mode === 'shot' && shot) stage.append(h('img', { class: 'shot', src: shot, alt: '' }));
-    else stage.append(h('div', { class: 'big-emoji' }, '🤳'));
+    else stage.append(ref ? h('div', { class: 'ref' }, ref) : cheese ? critter({ eyes: 'wide', arms: [[-42, -96], [42, -96]], front: Cheese.camera(0, -98, 0.92) }) : h('div', { class: 'big-emoji' }, '🤳'));
     openBtn.classList.toggle('hide', mode !== 'idle');
     sendBtn.classList.toggle('hide', mode !== 'shot');
     retakeBtn.classList.toggle('hide', mode !== 'shot');
@@ -506,8 +544,9 @@ function snapScreen() {
     openBtn.disabled = true; openBtn.textContent = 'Opening camera…';
     try {
       stopCamera();
-      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
-      video.srcObject = camStream;
+      camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacing, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+      if (!stage.isConnected && camOk) { stopCamera(); return; } // the round moved on while it was opening
+      video.srcObject = camStream; video.classList.toggle('back', camFacing !== 'user'); camOk = true;
       show('live');
       await video.play().catch(() => {});
       buzz(15);
@@ -519,11 +558,18 @@ function snapScreen() {
     }
     openBtn.disabled = false; openBtn.textContent = '📸  Open camera';
   };
-  shutter.addEventListener('click', () => {
-    if (!video.videoWidth) return;
-    shot = toJpeg(video, video.videoWidth, video.videoHeight, true, true);
+  const fire = () => {
+    if (!video.videoWidth || !camStream) return;
+    shot = toJpeg(video, video.videoWidth, video.videoHeight, camFacing === 'user', true);
     stopCamera(); buzz([20, 30, 20]); show('shot');
+  };
+  const stopCount = () => { clearInterval(counting); counting = 0; count.textContent = ''; timerBtn.textContent = '5 sec timer'; };
+  shutter.addEventListener('click', () => { stopCount(); fire(); });
+  timerBtn.addEventListener('click', () => { // prop it up, get into position
+    if (counting) return stopCount(); let n = 5; count.textContent = n; timerBtn.textContent = 'Stop'; buzz(15);
+    counting = setInterval(() => { if (!stage.isConnected) return stopCount(); n -= 1; if (n > 0) { count.textContent = n; buzz(15); } else { stopCount(); fire(); } }, 1000);
   });
+  flipBtn.addEventListener('click', () => { stopCount(); camFacing = camFacing === 'user' ? 'environment' : 'user'; startCamera(); });
   openBtn.addEventListener('click', startCamera);
   retakeBtn.addEventListener('click', () => { shot = null; startCamera(); });
   fallback.addEventListener('click', () => picker.click());
@@ -540,12 +586,12 @@ function snapScreen() {
     catch (e) { err.textContent = e.message; sendBtn.disabled = false; sendBtn.textContent = 'Send it'; }
     sending = false;
   });
-  show(shot ? 'shot' : 'idle');
+  show(shot ? 'shot' : 'idle'); if (cheese && camOk && !shot) setTimeout(startCamera, 60);
   return h('div', {},
-    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, `Selfie, ${clip.n} of ${clip.of}`), h('span', { class: 'clock', id: 'clock' }, '')),
-    h('div', { class: 'card center snap' }, h('div', { class: 'subject' }, clip.prompt), stage, openBtn, sendBtn, retakeBtn, err, picker,
+    h('div', { class: 'row', style: 'margin-bottom:10px' }, h('div', { class: 'eyebrow' }, cheese ? `${clip.round}, ${clip.n} of ${clip.of}` : `Selfie, ${clip.n} of ${clip.of}`), h('span', { class: 'clock', id: 'clock' }, '')),
+    h('div', { class: 'card center snap' }, clip.find ? [h('div', { class: 'eyebrow' }, 'Quick! Find'), h('div', { class: 'find' }, clip.find)] : null, h('div', { class: 'subject' }, clip.prompt), stage, openBtn, sendBtn, retakeBtn, err, picker,
       h('div', { style: 'margin-top:12px' }, fallback)),
-    h('p', { class: 'center' }, 'Commit to the bit. Claude is watching.'));
+    h('p', { class: 'center' }, clip.find ? 'First proper photo in gets extra cheese.' : 'Commit to the bit. Claude is watching.'));
 }
 
 // bits that change without rebuilding the screen (so typing and slider aren't interrupted)
@@ -560,7 +606,7 @@ function refresh(key) {
   const waiting = $('#waitingOn');
   if (waiting) {
     const left = V.phase === 'asking' ? V.players.filter(p => p.locked && !p.answered).length
-      : V.phase === 'snapping' ? V.players.filter(p => !p.snapped && p.chips > 0).length
+      : V.phase === 'snapping' ? V.players.filter(p => !p.snapped && (p.chips > 0 || V.theme === 'cheese')).length
       : V.players.filter(p => !p.locked && p.chips > 0).length;
     waiting.textContent = left ? `Waiting on ${left} more…` : 'Everyone\'s in.';
   }

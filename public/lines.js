@@ -25,7 +25,13 @@
     question: (q) => tidy(q.question),
     quizAnswer: (q) => `It's ${L[q.answer]}. ${stop(q.options[q.answer])}`,
     fact: (q) => (q.fact ? stop(q.fact) : ''),
-    prompt: (s) => `Your prompt. ${stop(s.prompt)}`,
+    prompt: (s) => s.mode === 'animal' ? `Your best impression of... ${stop(s.prompt)}` : s.mode === 'copy' ? 'Match this. Face, hands, the lot.' : s.mode === 'after' ? `Here's the before. ${stop(s.prompt)}` : s.mode ? stop(s.prompt) : `Your prompt. ${stop(s.prompt)}`,
+    marks: () => 'On your marks...',
+    hunt: (s) => `Find... ${tidy(s.find).toLowerCase()}! ${stop(s.prompt)}`,
+    theAfter: () => 'So, what really happened?',
+    snapAway: () => 'Go on, then. Say cheese.',
+    sniffing: () => 'Claude is having a sniff of your photos.',
+    welcomeCheese: () => 'Welcome to Say Cheese. Phones out, scan the code, and find yourself a hole.',
     cameras: () => 'Cameras out. Commit to the bit.',
     faces: () => 'Claude is studying your faces.',
     winnerIs: () => 'And the winner is...',
@@ -43,12 +49,13 @@
 
   // everything that can be recorded before anyone's sat down
   function script(items, segments) {
-    const out = [lines.lobby(), lines.finale(), lines.cameras(), lines.faces(), lines.winnerIs(), lines.bjBets(), lines.dealerBust(), lines.house(), ...BANK, ...EASY];
+    const cheese = items.some(c => c.mode);
+    const out = cheese ? [lines.welcomeCheese(), lines.marks(), lines.theAfter(), lines.snapAway(), lines.sniffing(), lines.winnerIs()] : [lines.lobby(), lines.finale(), lines.cameras(), lines.faces(), lines.winnerIs(), lines.bjBets(), lines.dealerBust(), lines.house(), ...BANK, ...EASY];
     for (const s of segments) out.push(lines.round(s));
     for (const c of items) {
       if (c.kind === 'clip') out.push(lines.clipIntro(c), lines.clipBets(c), lines.noMore(c), lines.clipAnswer(c));
       else if (c.kind === 'quiz') out.push(lines.subject(c), lines.question(c), lines.quizAnswer(c), lines.fact(c));
-      else if (c.kind === 'selfie') out.push(lines.prompt(c));
+      else if (c.kind === 'selfie') out.push(c.mode === 'hunt' ? lines.hunt(c) : lines.prompt(c));
       else if (c.kind === 'race') out.push(lines.raceBets(c), lines.raceOrders(), lines.raceNobody(), ...Race.allLines(c.runners.map(x => x.name)));
     }
     return [...new Set(out.filter(Boolean))];

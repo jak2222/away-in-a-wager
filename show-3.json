@@ -1,0 +1,216 @@
+{
+  "name": "Say Cheese",
+  "theme": "cheese",
+  "segments": [
+    {
+      "type": "selfie",
+      "mode": "scene",
+      "title": "Picture This",
+      "seconds": 60,
+      "rules": [
+        "You get a situation",
+        "Pull the face. Use your whole body if you have to",
+        "Claude picks the best. 3 cheeses to the winner"
+      ],
+      "vo": "Round one. Picture This! You get a situation, you've got sixty seconds, and I want to see it on your face. Commit to it.",
+      "photos": [
+        {
+          "id": "SC-lift",
+          "prompt": "You've just let one go in a packed lift",
+          "brief": "Reward guilt fighting innocence: darting eyes, held breath, lips pressed tight, looking anywhere but at the camera, blaming somebody else."
+        },
+        {
+          "id": "SC-replyall",
+          "prompt": "You've just hit \"reply all\"",
+          "brief": "Reward the exact second of horror: frozen wide eyes, hand over mouth, soul leaving the body, reaching for a screen that is not there."
+        },
+        {
+          "id": "SC-turkey",
+          "prompt": "The turkey's on the floor and the guests are at the door",
+          "brief": "Reward total festive panic hidden behind a smile: hysterical grin, wild eyes, sweating politeness, trying to block the view."
+        }
+      ]
+    },
+    {
+      "type": "selfie",
+      "mode": "hunt",
+      "title": "Grab It",
+      "seconds": 60,
+      "rules": [
+        "You see what to find, and the clock starts",
+        "Leg it, grab it, then act out the scene with it",
+        "First proper photo in gets 2 cheeses. Best one gets 3"
+      ],
+      "vo": "Round two. Grab It! I'll tell you what to find, and the clock starts right there. Leg it, grab it, and act out the scene with it. Fastest gets a bonus. No running with scissors.",
+      "photos": [
+        {
+          "id": "SC-kiss",
+          "find": "Something soft",
+          "prompt": "The big kiss at the end of the film. It's your co-star.",
+          "brief": "They had to grab something soft and act out a sweeping romantic movie kiss WITH THE OBJECT. Reward passion: eyes closed, head tilted, a dramatic dip, treating a cushion like the love of their life. Keep the roasts innocent."
+        },
+        {
+          "id": "SC-hostage",
+          "find": "Something from the kitchen",
+          "prompt": "Gangster film. It's your hostage, and nobody's paying up.",
+          "brief": "They had to grab something from the kitchen and act out a gangster film with THE OBJECT as the hostage. Reward menace, a mean stare, an object that looks properly worried, ridiculous drama over a spatula."
+        },
+        {
+          "id": "SC-monster",
+          "find": "The ugliest thing in the room",
+          "prompt": "Monster film. It's the monster. Run.",
+          "brief": "They had to grab the ugliest thing in the room and run from it as if it is a film monster. Reward terror, a silent scream, movement, and clever framing that makes the object look huge or close behind. Never suggest a person is the ugly thing."
+        }
+      ]
+    },
+    {
+      "type": "selfie",
+      "mode": "animal",
+      "title": "Party Animals",
+      "seconds": 45,
+      "rules": [
+        "Best impression of the animal",
+        "Hands make good ears. So does a jumper",
+        "Claude has seen a lot of animals. Impress it"
+      ],
+      "vo": "Round three. Party Animals! Best impression of the animal on screen. Hands make good ears. So does a jumper over your head.",
+      "photos": [
+        {
+          "id": "SC-pug",
+          "prompt": "A pug that's just heard the word \"walk\"",
+          "brief": "Reward explosive hope: bulging eyes, head tilt, tongue out, paws up, vibrating with joy. Judge the acting, never the person's looks."
+        },
+        {
+          "id": "SC-llama",
+          "prompt": "A llama that's about to spit at you",
+          "brief": "Reward contempt: chin up, looking down the nose, jaw off to one side mid-chew, cheeks loading, a long haughty neck."
+        },
+        {
+          "id": "SC-owl",
+          "prompt": "An owl you've just woken up",
+          "brief": "Reward stillness and outrage: enormous unblinking eyes, head turned as far as it goes, feathers ruffled, silent judgement. Hands as eye rings or wings are clever."
+        }
+      ]
+    },
+    {
+      "type": "selfie",
+      "mode": "copy",
+      "title": "Copycat",
+      "seconds": 50,
+      "rules": [
+        "A painting goes up. Somebody in it has lost the plot",
+        "Match the pose as closely as you can",
+        "Prop your phone up and use the timer if you need both hands"
+      ],
+      "vo": "Round four. Copycat! A proper old painting goes up, with somebody in it who's completely lost the plot. Match them. Face, hands, everything. There's a timer on your phone if you need both hands.",
+      "photos": [
+        {
+          "id": "SC-yawn",
+          "prompt": "Copy this face",
+          "image": {
+            "file": "Joseph Ducreux (French) - Self-Portrait, Yawning - Google Art Project.jpg",
+            "aspect": 0.766,
+            "credit": "Joseph Ducreux, Self-Portrait, Yawning, 1783",
+            "alt": "An enormous yawn with a scowl. One arm stretched right up and out with a fist, the other bent in with a fist by the jaw, elbow out, belly pushed forward."
+          },
+          "brief": "Reward the closest match to the painting: the enormous yawn, the stretching arms, the squeezed-up eyes."
+        },
+        {
+          "id": "SC-desperate",
+          "prompt": "Copy this face",
+          "image": {
+            "file": "Gustave Courbet - Le Désespéré (1843).jpg",
+            "aspect": 1.22,
+            "credit": "Gustave Courbet, The Desperate Man, 1843-45",
+            "alt": "Staring straight at you with huge wide eyes, both hands clutching his own hair, elbows out, lips slightly open."
+          },
+          "brief": "Reward the closest match to the painting: huge staring eyes, both hands grabbing the hair, elbows out, leaning into the camera."
+        },
+        {
+          "id": "SC-bitter",
+          "prompt": "Copy this face",
+          "image": {
+            "file": "Adriaen Brouwer - The Bitter Potion - Google Art Project.jpg",
+            "aspect": 0.747,
+            "credit": "Adriaen Brouwer, The Bitter Potion, about 1636",
+            "alt": "He's just drunk something revolting. Head turned to the side, face screwed up, mouth wide open in disgust, a bottle clutched to the chest and a cup held low in the other hand."
+          },
+          "brief": "Reward the closest match to the painting: the screwed-up face, open mouth of disgust, holding a cup and a bottle. Real props earn extra credit."
+        }
+      ]
+    },
+    {
+      "type": "selfie",
+      "mode": "after",
+      "title": "Before and After",
+      "seconds": 50,
+      "rules": [
+        "You see the before. The after stays hidden",
+        "Pose what you think happens next",
+        "Then we show the after. Closest wins, or funniest if you're all miles off"
+      ],
+      "vo": "Round five, and it's the last one. Before and After! You see the before. You pose the after. Then we find out what really happened. And the very last photo is worth double.",
+      "photos": [
+        {
+          "id": "SC-trap",
+          "prompt": "He's spotted some free cheese. Pose the after.",
+          "toon": "trap",
+          "before": "A cartoon mouse on tiptoe reaches for a piece of cheese sitting on a mousetrap.",
+          "after": "SNAP. The trap has got his tail. He is shooting up into the air with bulging eyes, fur on end and a huge scream, still holding the cheese.",
+          "brief": "Closest to a cartoon mouse whose tail has just been snapped wins: leaping, bulging eyes, huge scream, arms up. Holding cheese is worth extra."
+        },
+        {
+          "id": "SC-moon",
+          "prompt": "There's a rocket heading for the moon. Pose the after.",
+          "film": {
+            "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/6/6d/Le_Voyage_dans_la_Lune_%281902%29.webm/Le_Voyage_dans_la_Lune_%281902%29.webm.480p.vp9.webm",
+            "before": 370.8,
+            "from": 370.8,
+            "to": 375.0,
+            "after": 374.6,
+            "rate": 0.8,
+            "credit": "A Trip to the Moon, Georges Melies, 1902"
+          },
+          "before": "The moon, with a smug smiling human face, hanging in the night sky. A rocket is on its way.",
+          "after": "The rocket is stuck right in the moon's eye. The moon grimaces, one eye shut around the rocket, mouth twisted, goo running down its cheek.",
+          "brief": "Closest to the moon with a rocket in its eye wins: one eye clamped shut or something held up to it, a pained grimace, the other eye half open. If nobody guessed it, the funniest photo wins."
+        },
+        {
+          "id": "SC-swallow",
+          "double": true,
+          "prompt": "He's had enough of being filmed. Pose the after.",
+          "film": {
+            "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/af/The_Big_Swallow_%281901%29.ogv/The_Big_Swallow_%281901%29.ogv.240p.vp9.webm",
+            "before": 35.2,
+            "from": 35.2,
+            "to": 57.5,
+            "after": 56.3,
+            "rate": 1.9,
+            "credit": "The Big Swallow, James Williamson, 1901"
+          },
+          "before": "A furious man in a hat is shouting at the person filming him, and walking closer and closer to the camera.",
+          "after": "He eats the camera. His mouth opens until it fills the whole screen, teeth and all.",
+          "brief": "Closest to a man swallowing the camera wins: mouth enormously open, right up against the lens, teeth showing. If nobody guessed it, the funniest photo wins."
+        }
+      ]
+    }
+  ],
+  "spares": [
+    {
+      "id": "SC-sneeze",
+      "prompt": "He's just had a big sniff of snuff. Pose the after.",
+      "film": {
+        "src": "https://upload.wikimedia.org/wikipedia/commons/transcoded/3/35/Fred_Ott%27s_Sneeze_%281894%29.webm/Fred_Ott%27s_Sneeze_%281894%29.webm.1080p.vp9.webm",
+        "before": 1.4,
+        "from": 1.2,
+        "to": 2.55,
+        "after": 2.14,
+        "rate": 0.35,
+        "credit": "Fred Ott's Sneeze, Edison Studios, 1894"
+      },
+      "before": "A man with a big moustache has just sniffed snuff. His head is tipped right back and his eyes are closing.",
+      "after": "He sneezes. His head snaps forward and down, face scrunched up.",
+      "brief": "Closest to a massive sneeze wins: head thrown forward, face scrunched, eyes shut. If nobody guessed the sneeze, the funniest photo wins."
+    }
+  ]
+}

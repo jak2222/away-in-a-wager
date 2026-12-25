@@ -45,13 +45,29 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 
 ## The running order
 
-`show.json` is Game One and `show-2.json` is Game Two, a second night's worth of clips, questions and prompts. Switch between them in the dealer settings. Each file lists the rounds in the order they're played, and `vo` is what the voiceover says over the title card. Each round gets a title card, and the dealer settings (**S**) have a **Play round** button for every one, so any round can be tested on its own.
+`show.json` is Game One and `show-2.json` is Game Two, a second night's worth of clips, questions and prompts. Switch between them with the buttons in the lobby, or in the dealer settings. Each file lists the rounds in the order they're played, and `vo` is what the voiceover says over the title card. Each round gets a title card, and the dealer settings (**S**) have a **Play round** button for every one, so any round can be tested on its own.
 
 - **Quick Fire** (`quickfire.json`): the subject shows, everyone bets blind (max 20 chips), then the question drops with 15 seconds to tap an answer. It runs itself from question to question. `take` sets how many questions get played.
 - **Clip rounds** (`clips.json`): `ids` picks the clips and their order, or leave it out to pull every clip with that `round` name. `banner` is the line on screen when the clip freezes.
 - **Fast Blackjack** (`"type": "blackjack"`): a quick hand between rounds. Everyone bets (max 25) or sits out, plays hit, stand or double on their phone, then the dealer draws to 17 on the telly. Blackjack pays 3 to 2. It isn't numbered as a round, and `hands` sets how many hands it plays.
 - **The Race** (`"type": "race"`): everyone backs a horse, one owner each, first come first served. The finishing order's drawn at the prices shown, so a 2/1 shot really does win about three times as often as an 8/1. A winner pays its odds, second place gets the stake back, and anyone too slow to pick gets a spare horse at the minimum. `runners` holds the names, `odds` and `form` lines, and `raceBetCap` in `config.json` is the most anyone can put on.
 - **Selfie** (`selfies.json`): the phone opens its camera, everyone sends a photo, Claude picks a winner and roasts the rest, and the bank pays the winner 25 chips. Each prompt has a `brief` telling Claude what to reward. The photos only live in the server's memory, get sent to Claude for judging, and are deleted as soon as the prompt's over. With no API key, the dealer taps the winning photo.
+
+## Say Cheese
+
+`show-3.json` is a third game: photos only, no betting, its own yellow look. Pick it with the buttons in the lobby. Chips and cheese are kept apart, so swapping games never touches the other score.
+
+Five rounds, three photos each. The best photo gets 3 cheeses, the runner-up gets 1, and the very last photo is worth double. The rounds are set by `mode`:
+
+- `scene`: a situation to act out.
+- `hunt`: find an object and act out a film scene with it. Nobody sees what to find until the clock starts. The first proper photo in gets 2 extra.
+- `animal`: impressions.
+- `copy`: match a painting. The pictures are in `public/cheese/<id>.jpg`, and Claude gets shown the painting too.
+- `after`: a before is shown, everyone poses the after, then it's revealed. Films play from Wikimedia Commons, and if they won't load there's a still in `public/cheese/`.
+
+To change a prompt, edit `prompt` and `brief` (what Claude rewards) in `show-3.json`. `seconds` is how long each round gives people. There's a spare before-and-after (a sneeze from 1894) under `spares`.
+
+The paintings and films are all out of copyright: Joseph Ducreux (1783), Gustave Courbet (1843-45), Adriaen Brouwer (about 1636), *Fred Ott's Sneeze* (1894), *The Big Swallow* (1901) and *A Trip to the Moon* (1902). The mice are home-made. The Bagel Fat One font is under the SIL Open Font License.
 
 ## Clips
 
