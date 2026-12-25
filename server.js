@@ -111,7 +111,7 @@ function newId() { return crypto.randomBytes(6).toString('hex'); }
 let clips = [];
 let segments = [];
 let clipsError = null;
-const SHOWS = ['show.json', 'show-2.json', 'show-3.json'].filter(f => fs.existsSync(path.join(ROOT, f)));
+const SHOWS = ['show.json', 'show-2.json', 'show-3.json', 'show-cheese.json'].filter(f => fs.existsSync(path.join(ROOT, f)));
 let showNames = [];
 let theme = 'casino';                // 'casino', or 'cheese' for Say Cheese: no betting, just photos and wedges of cheese
 const themeOf = (i) => { const t = (readJSON(path.join(ROOT, SHOWS[i] || SHOWS[0]), null) || {}).theme; return t === 'cheese' ? 'cheese' : 'casino'; };
@@ -136,6 +136,7 @@ function normClip(c, i) {
     in: parseTime(c.in) || 0,
     pause: parseTime(c.pause),
     out: parseTime(c.out),
+    sound: c.sound && /^[a-z_]+$/.test(c.sound.name || '') ? { name: c.sound.name, at: Number(c.sound.at) || 0 } : null, // for silent footage: one of ours, `at` seconds into the clip
     hint: String(c.hint || ''),
     caption: String(c.caption || ''),
     type: c.type === 'open' ? 'open' : 'choice',
@@ -1225,7 +1226,8 @@ const hostActions = {
     loadClips();
     const fresh = freshGame(false);
     fresh.players = players;
-    fresh.show = SHOWS[Number(g.show)] ? Number(g.show) : 0;
+    const named = showNames.indexOf(g.showName); // the list of games can grow between one night and the next, so go by name
+    fresh.show = named >= 0 ? named : SHOWS[Number(g.show)] ? Number(g.show) : 0;
     if (fresh.show !== game.show) { game.show = fresh.show; loadClips(); }
     fresh.clipIndex = Math.min(Math.max(0, Number(g.clipIndex) || 0), Math.max(0, clips.length - 1));
     fresh.roundsPlayed = Number(g.roundsPlayed) || 0;
@@ -1274,7 +1276,7 @@ function publicClip(clip, withAnswer) {
   if (withAnswer) Object.assign(base, {
     file: clip.file, url: clip.file ? `/clips/${encodeURIComponent(clip.file)}` : '', available: clipFileExists(clip),
     yt: clip.yt, credit: clip.credit, aspect: clip.aspect, len: clip.len,
-    in: clip.in, pause: clip.pause, out: clip.out, answer: clip.answer, answerText: clip.answerText,
+    in: clip.in, pause: clip.pause, out: clip.out, sound: clip.sound, answer: clip.answer, answerText: clip.answerText,
     judging: clip.judging, source: clip.source,
   });
   return base;
@@ -1330,7 +1332,7 @@ function hostView() {
     join: joinInfo(),
     inCloud: IN_CLOUD,
     bootId: BOOT_ID,
-    backup: { show: game.show || 0, clipIndex: game.clipIndex, phase: game.phase, roundsPlayed: game.roundsPlayed, players: game.players },
+    backup: { show: game.show || 0, showName: showNames[game.show || 0], clipIndex: game.clipIndex, phase: game.phase, roundsPlayed: game.roundsPlayed, players: game.players },
   };
 }
 

@@ -45,7 +45,7 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 
 ## The running order
 
-`show.json` is Game One and `show-2.json` is Game Two, a second night's worth of clips, questions and prompts. Switch between them with the buttons in the lobby, or in the dealer settings. Each file lists the rounds in the order they're played, and `vo` is what the voiceover says over the title card. Each round gets a title card, and the dealer settings (**S**) have a **Play round** button for every one, so any round can be tested on its own.
+`show.json` is Game One, `show-2.json` is Game Two and `show-3.json` is Game Three, each with its own clips, questions, pictures, race and prompts. Switch between them with the buttons in the lobby, or in the dealer settings. Each file lists the rounds in the order they're played, and `vo` is what the voiceover says over the title card. Each round gets a title card, and the dealer settings (**S**) have a **Play round** button for every one, so any round can be tested on its own.
 
 - **Quick Fire** (`quickfire.json`): the subject shows, everyone bets blind (max 20 chips), then the question drops with 15 seconds to tap an answer. It runs itself from question to question. `take` sets how many questions get played.
 - **Clip rounds** (`clips.json`): `ids` picks the clips and their order, or leave it out to pull every clip with that `round` name. `banner` is the line on screen when the clip freezes.
@@ -58,7 +58,7 @@ Typed answers get judged by Claude (Haiku 5.5) when `ANTHROPIC_API_KEY` is set o
 
 ## Say Cheese
 
-`show-3.json` is a third game: photos only, no betting, its own yellow look. Pick it with the buttons in the lobby. Chips and cheese are kept apart, so swapping games never touches the other score.
+`show-cheese.json` is the odd one out: photos only, no betting, its own yellow look. Pick it with the buttons in the lobby. Chips and cheese are kept apart, so swapping games never touches the other score.
 
 Five rounds, three photos each. The best photo gets 3 cheeses, the runner-up gets 1, and the very last photo is worth double. The rounds are set by `mode`:
 
@@ -68,7 +68,7 @@ Five rounds, three photos each. The best photo gets 3 cheeses, the runner-up get
 - `copy`: match a painting. The pictures are in `public/cheese/<id>.jpg`, and Claude gets shown the painting too.
 - `after`: a before is shown, everyone poses the after, then it's revealed. Films play from Wikimedia Commons, and if they won't load there's a still in `public/cheese/`.
 
-To change a prompt, edit `prompt` and `brief` (what Claude rewards) in `show-3.json`. `seconds` is how long each round gives people. There's a spare before-and-after (a sneeze from 1894) under `spares`.
+To change a prompt, edit `prompt` and `brief` (what Claude rewards) in `show-cheese.json`. `seconds` is how long each round gives people. There's a spare before-and-after (a sneeze from 1894) under `spares`.
 
 The paintings and films are all out of copyright: Joseph Ducreux (1783), Gustave Courbet (1843-45), Adriaen Brouwer (about 1636), *Fred Ott's Sneeze* (1894), *The Big Swallow* (1901) and *A Trip to the Moon* (1902). The mice are home-made. The Bagel Fat One font is under the SIL Open Font License.
 
@@ -79,7 +79,8 @@ The paintings and films are all out of copyright: Joseph Ducreux (1783), Gustave
   - For typed answers, use `"type": "open"` with `answerText` and a `judging` guide.
 - Name each video after its `file` entry, for example `WHN-01.mp4`, and keep them all in one folder on the laptop.
 - **YouTube clips** have a `yt` id instead of a `file`, plus `aspect` (width ÷ height), `len` (its length in seconds) and `credit`. They play in YouTube's own player. If one's been taken down, the game skips it. If YouTube puts an advert on first, the game waits for it and lets you click Skip. Being signed in to YouTube Premium in that browser gets rid of them.
-- There are nine spare YouTube clips at the bottom of `clips.json`. To use one, put its `id` in a round's `ids` in the show file.
+- There are 25 spare YouTube clips in `clips.json`, enough for a fourth game: any `id` that isn't in a show file. To use one, put its `id` in a round's `ids`.
+- `sound` is for silent footage: `{"name": "collapse", "at": 10.85}` plays `public/media/collapse.mp3` that many seconds into the clip.
 - **TEST-00** is a made-up test clip that ships with the game.
 - **Getting the videos:** double-click **DOWNLOAD-CLIPS.bat** on a Windows PC. This one's only needed for the first nine clips, which aren't in the running order any more. It grabs every clip on `clips-to-download.csv` into the `clips` folder, already named right. The list comes fresh from this repo each run, and clips you already have are skipped. The first run fetches yt-dlp and ffmpeg into a `tools` folder next to it, so nothing gets installed on the PC.
 - `config.json` holds the starting chips, ante, multiplier cap, bet timer and buy-in.

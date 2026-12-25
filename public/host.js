@@ -135,8 +135,9 @@ function layoutFrame() {
 addEventListener('resize', layoutFrame); Player.video.addEventListener('loadedmetadata', layoutFrame);
 const loud = () => (Sound.vol.muted ? 0 : Sound.vol.clips);
 
+let clipFx = null; // our own noise over a silent clip
 async function enterPhase() {
-  const clip = S.clip; const token = ++runToken; Player.stopWatching(); hideResume();
+  const clip = S.clip; const token = ++runToken; Player.stopWatching(); hideResume(); if (clipFx) { clipFx.stop(1.2); clipFx = null; }
   if (!isFilm(clip)) { Player.pause(); if (frameState !== 'away') setFrame('away'); return; }
   if (clip.kind === 'race') return raceFilm(clip, token);
   const src = srcFor(clip); const pause = clip.pause ?? null; const phase = S.phase; const live = () => token === runToken;
@@ -146,6 +147,7 @@ async function enterPhase() {
   if (!src) { setFrame('away'); if (phase === 'playing') post('open-bets'); if (phase === 'revealing') post('revealed'); return; }
   const parked = ['betting', 'closed'].includes(phase) && pause !== null;
   Player.load(src, parked ? pause : clip.in || 0, clip.len);
+  if (clip.sound) Sound.load(clip.sound.name);
   if (phase === 'intro') { Player.pause(); setFrame('away'); if (Player.mode === 'file') await Player.seek(clip.in || 0); return; }
   if (phase === 'playing') {
     await Player.seek(clip.in || 0); if (!live()) return;
@@ -162,6 +164,7 @@ async function enterPhase() {
     setFrame('cinema'); const ok = await Player.play(loud()); if (!live()) return;
     if (!ok) { showResume(); return; }
     Player.watchUntil(clip.out ?? null, () => { if (S.phase === 'revealing' && live()) post('revealed'); });
+    if (clip.sound) (function due() { if (!live()) return; const t = Player.time(); if (Player.advert || t < clip.sound.at) return setTimeout(due, 25); if (!Sound.vol.muted) clipFx = Sound.cue(clip.sound.name, { bus: 'fx', late: Math.max(0, t - clip.sound.at) }); })();
     return;
   }
   Player.pause(); setFrame('away');

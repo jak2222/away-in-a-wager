@@ -702,6 +702,627 @@
   "len": 212
  },
  {
+  "id": "MIF-301",
+  "round": "Make It or Fail",
+  "yt": "k1ui2gQ-EK8",
+  "credit": "WKMG News 6 ClickOrlando",
+  "aspect": 1.778,
+  "in": 0,
+  "pause": 16.1,
+  "out": 41,
+  "title": "The 84-year-old",
+  "caption": "She's 84. If she sinks this putt, the whole length of a basketball court, she wins a car.",
+  "type": "choice",
+  "options": [
+   "Sinks it",
+   "Misses it"
+  ],
+  "answer": 0,
+  "len": 54
+ },
+ {
+  "id": "MIF-302",
+  "round": "Make It or Fail",
+  "yt": "5iTTNRE-njM",
+  "credit": "Golden Retriever Lovers",
+  "aspect": 1.333,
+  "in": 41.5,
+  "pause": 51.8,
+  "out": 76.9,
+  "title": "The dog show",
+  "caption": "Run straight to your owner, don't touch the food. The first dog's nailed it. Now it's his go.",
+  "type": "choice",
+  "options": [
+   "Straight to his owner",
+   "Eats the lot"
+  ],
+  "answer": 1,
+  "len": 113
+ },
+ {
+  "id": "MIF-303",
+  "round": "Make It or Fail",
+  "yt": "H9_ePZWxWGw",
+  "credit": "Andrew G",
+  "aspect": 1.778,
+  "in": 13,
+  "pause": 23.1,
+  "out": 36.8,
+  "title": "The clever Volvo",
+  "caption": "Volvo's showing off a car that brakes all by itself. Nobody's driving it, and there's a lorry in the way.",
+  "type": "choice",
+  "options": [
+   "Stops just in time",
+   "Hits the lorry"
+  ],
+  "answer": 1,
+  "len": 95
+ },
+ {
+  "id": "MIF-304",
+  "round": "Make It or Fail",
+  "yt": "KUlZQ3JyrBM",
+  "credit": "Red Bull",
+  "aspect": 1.778,
+  "in": 7,
+  "pause": 25.4,
+  "out": 53.5,
+  "title": "The chickens",
+  "caption": "Some grown adults dressed as chickens have built a glider. They're about to push it off a big ramp into the harbour. Does it fly?",
+  "type": "choice",
+  "options": [
+   "Flies",
+   "Drops like a brick"
+  ],
+  "answer": 0,
+  "len": 93
+ },
+ {
+  "id": "WHN-301",
+  "round": "What Happens Next",
+  "yt": "fZdIYAHtYNE",
+  "credit": "Associated Press",
+  "aspect": 1.778,
+  "in": 27.5,
+  "pause": 38.6,
+  "out": 52.5,
+  "title": "The mayor and the groundhog",
+  "caption": "Groundhog Day in America. The groundhog's whispering the weather forecast to the mayor.",
+  "type": "choice",
+  "options": [
+   "It wees down the back of his coat",
+   "It bites him on the ear",
+   "It knocks his hat off and legs it",
+   "It falls asleep on his shoulder"
+  ],
+  "answer": 1,
+  "len": 54
+ },
+ {
+  "id": "WHN-302",
+  "round": "What Happens Next",
+  "yt": "31poTBZUxXc",
+  "credit": "Guardian Football",
+  "aspect": 1.778,
+  "in": 1.8,
+  "pause": 18.7,
+  "out": 24.3,
+  "title": "The goal",
+  "caption": "He's just scored, and he's off to celebrate with the fans.",
+  "type": "choice",
+  "options": [
+   "He hops over the board into thin air",
+   "A steward rugby tackles him by mistake",
+   "He knee-slides straight into a cameraman",
+   "The goal gets ruled out mid-dance"
+  ],
+  "answer": 0,
+  "len": 47
+ },
+ {
+  "id": "WHN-303",
+  "round": "What Happens Next",
+  "yt": "zbfgK14W6eA",
+  "credit": "Huss Alfa",
+  "aspect": 1.778,
+  "in": 0,
+  "pause": 17.9,
+  "out": 27,
+  "title": "The foam",
+  "caption": "A storm in Australia has filled the road with sea foam. The police are keeping an eye on it.",
+  "type": "choice",
+  "options": [
+   "A surfer rides out of it on his board",
+   "A wave knocks the pair of them flat",
+   "A car comes out of it, straight at them",
+   "A dog comes out of it and jumps on them"
+  ],
+  "answer": 2,
+  "len": 37
+ },
+ {
+  "id": "WHN-304",
+  "round": "What Happens Next",
+  "yt": "2Se5yS17S08",
+  "credit": "BBC News",
+  "aspect": 1.778,
+  "in": 3.6,
+  "pause": 14.7,
+  "out": 20.5,
+  "title": "The BBC report",
+  "caption": "BBC News. A very serious report about public money.",
+  "type": "choice",
+  "options": [
+   "Her phone goes off, and it's her mum",
+   "The view behind her falls over",
+   "A cleaner hoovers across the front of her",
+   "She slowly sinks out of the picture"
+  ],
+  "answer": 3,
+  "len": 21
+ },
+ {
+  "id": "WHN-305",
+  "round": "What Happens Next",
+  "yt": "gm2PQFSjAJo",
+  "credit": "DveDve",
+  "aspect": 1.333,
+  "in": 10.3,
+  "pause": 17.4,
+  "out": 27.5,
+  "title": "The flood",
+  "caption": "Live on American breakfast telly. The flooding's so bad, the reporter's in a canoe.",
+  "type": "choice",
+  "options": [
+   "She paddles into a parked car",
+   "The canoe tips over and she's gone",
+   "Two blokes stroll past, ankle deep",
+   "A rescue boat turns up to save her"
+  ],
+  "answer": 2,
+  "len": 29
+ },
+ {
+  "id": "WHN-306",
+  "round": "What Happens Next",
+  "yt": "4B-kMtpGpn4",
+  "credit": "Global News",
+  "aspect": 1.778,
+  "in": 1.2,
+  "pause": 11.2,
+  "out": 31,
+  "title": "The sledging report",
+  "caption": "Canada, in the snow. A nice gentle report about sledging.",
+  "type": "choice",
+  "options": [
+   "A sledge takes his legs out",
+   "A snowball gets him square in the mouth",
+   "He has a go and ends up in the car park",
+   "The cameraman slides off down the hill"
+  ],
+  "answer": 0,
+  "len": 96
+ },
+ {
+  "id": "WHN-307",
+  "round": "What Happens Next",
+  "yt": "L8WxluUtQaI",
+  "credit": "KXAN",
+  "aspect": 1.778,
+  "in": 0,
+  "pause": 22.5,
+  "out": 38,
+  "title": "The bank",
+  "caption": "Adam's live outside a bank that got robbed yesterday. And here comes a bloke in a blue shirt.",
+  "type": "choice",
+  "options": [
+   "He robbed it, and he's here to say sorry",
+   "He's just watched the robber run past",
+   "He's the manager. Get off his grass",
+   "He's lost his dog and wants it on the news"
+  ],
+  "answer": 1,
+  "len": 55
+ },
+ {
+  "id": "WHN-308",
+  "round": "What Happens Next",
+  "yt": "-89G0Mm959U",
+  "credit": "The Independent",
+  "aspect": 1.778,
+  "in": 12,
+  "pause": 22,
+  "out": 46.5,
+  "title": "The podcast",
+  "caption": "Two lads recording a podcast in a cafe window. One of them's just said how quiet it's got.",
+  "type": "choice",
+  "options": [
+   "A waitress tips a tray of drinks over them",
+   "The table goes, and takes the mics with it",
+   "The sprinklers go off",
+   "A car comes through the window"
+  ],
+  "answer": 3,
+  "len": 49
+ },
+ {
+  "id": "WHN-309",
+  "round": "What Happens Next",
+  "yt": "fpgEWw-iiEU",
+  "credit": "Tribuna Online",
+  "aspect": 1.778,
+  "in": 0,
+  "pause": 10.7,
+  "out": 29.5,
+  "title": "The garage",
+  "caption": "CCTV from the garage under some flats in Brazil. Nothing's moved for ten seconds.",
+  "type": "choice",
+  "options": [
+   "A car comes down the ramp on its roof",
+   "A sewer blows up through the floor",
+   "The swimming pool upstairs falls in",
+   "A horse gets out of the lift"
+  ],
+  "answer": 2,
+  "len": 30,
+  "sound": {
+   "name": "collapse",
+   "at": 10.85
+  }
+ },
+ {
+  "id": "WHN-310",
+  "round": "What Happens Next",
+  "yt": "VD4lqf5iKWY",
+  "credit": "Stephen Beach",
+  "aspect": 0.5625,
+  "in": 0,
+  "pause": 22.9,
+  "out": 32.2,
+  "title": "The vicar",
+  "caption": "A vicar, doing a sermon from home. He's asked God a question, and he's waiting for the answer.",
+  "type": "choice",
+  "options": [
+   "His wife walks past in a towel",
+   "The bookcase comes down on top of him",
+   "He sets himself on fire",
+   "His phone answers him instead"
+  ],
+  "answer": 2,
+  "len": 33
+ },
+ {
+  "id": "WHN-311",
+  "round": "What Happens Next",
+  "yt": "QrxPuk0JefA",
+  "credit": "Mia Munselle",
+  "aspect": 1.333,
+  "in": 12,
+  "pause": 40,
+  "out": 63,
+  "title": "The camera",
+  "caption": "A camera's just fallen off a plane, and it's still filming.",
+  "type": "choice",
+  "options": [
+   "It lands in a very busy swimming pool",
+   "It hits a trampoline and goes back up",
+   "A pig finds it and tries to eat it",
+   "It lands on a lorry and gets driven off"
+  ],
+  "answer": 2,
+  "len": 70
+ },
+ {
+  "id": "WHN-312",
+  "round": "What Happens Next",
+  "yt": "8jRTrRxamxQ",
+  "credit": "Jeffrey Moffatt",
+  "aspect": 0.5625,
+  "in": 23,
+  "pause": 38.4,
+  "out": 62,
+  "title": "Up the tree",
+  "caption": "He's up a tree, and there's a bear at the bottom of it. Well, there was a second ago.",
+  "type": "choice",
+  "options": [
+   "It's got his sandwiches",
+   "It's lying down for a kip",
+   "It's gone and fetched its mum",
+   "It's up there with him, nose to nose"
+  ],
+  "answer": 3,
+  "len": 109
+ },
+ {
+  "id": "WHN-313",
+  "round": "What Happens Next",
+  "yt": "lb-vpmW1n7U",
+  "credit": "Michael Wansbrough",
+  "aspect": 1.333,
+  "in": 0.2,
+  "pause": 7.8,
+  "out": 19.3,
+  "title": "The gorillas",
+  "caption": "Tourists, meet the gorillas. Everybody's keeping nice and still.",
+  "type": "choice",
+  "options": [
+   "He drags a man off by the leg",
+   "He nicks the camera off its tripod",
+   "He sits down on somebody's grandad",
+   "He beats his chest and falls over"
+  ],
+  "answer": 0,
+  "len": 20
+ },
+ {
+  "id": "WHN-314",
+  "round": "What Happens Next",
+  "yt": "FTw4sc7X9_0",
+  "credit": "6abc Philadelphia",
+  "aspect": 1.778,
+  "in": 0.3,
+  "pause": 12,
+  "out": 33,
+  "title": "The slingshot",
+  "caption": "Two friends, one enormous catapult, one lovely day at the seaside.",
+  "type": "choice",
+  "options": [
+   "One of them loses a shoe, then gets it back",
+   "One of them faints before it even goes",
+   "A seagull hits one of them in the face",
+   "It jams and leaves them dangling"
+  ],
+  "answer": 2,
+  "len": 83,
+  "finale": true
+ },
+ {
+  "id": "WHN-321",
+  "round": "What Happens Next",
+  "yt": "G8fG5_A5s28",
+  "credit": "Rumble Viral",
+  "aspect": 1.77,
+  "in": 8,
+  "pause": 25.2,
+  "out": 29.8,
+  "title": "The birthday cake",
+  "caption": "She's 102 today, and these candles aren't having it. One more big breath.",
+  "type": "choice",
+  "options": [
+   "The whole cake slides off the table",
+   "Her sleeve catches fire",
+   "She nods off and goes face first into it",
+   "Her false teeth fly out"
+  ],
+  "answer": 3,
+  "len": 31
+ },
+ {
+  "id": "WHN-322",
+  "round": "What Happens Next",
+  "yt": "z1qm_F6xXdA",
+  "credit": "Guardian Sport",
+  "aspect": 1.778,
+  "in": 1.4,
+  "pause": 8.8,
+  "out": 36.2,
+  "title": "The six",
+  "caption": "Club cricket on a grey afternoon, and he's absolutely leathered that one.",
+  "type": "choice",
+  "options": [
+   "It goes through the window of his own car",
+   "It lands in the tea urn",
+   "It takes a bloke off his motorbike",
+   "It gets caught by a man in the pub garden"
+  ],
+  "answer": 0,
+  "len": 42
+ },
+ {
+  "id": "WHN-323",
+  "round": "What Happens Next",
+  "yt": "NAlfCowo0uI",
+  "credit": "Waggle TV",
+  "aspect": 1.778,
+  "in": 0.5,
+  "pause": 12.1,
+  "out": 32.5,
+  "title": "The fishing trip",
+  "caption": "A quiet day's fishing. He's brought a sheep.",
+  "type": "choice",
+  "options": [
+   "It eats his bait",
+   "It wanders off with his rod",
+   "It goes in for a swim",
+   "It butts him into the lake"
+  ],
+  "answer": 3,
+  "len": 43
+ },
+ {
+  "id": "WHN-324",
+  "round": "What Happens Next",
+  "yt": "RV_0xHqxS2c",
+  "credit": "John Gartlan",
+  "aspect": 1.778,
+  "in": 9,
+  "pause": 18.5,
+  "out": 35.5,
+  "title": "The swimmers",
+  "caption": "BBC Breakfast. He's getting in the pool to have a word with the swimmers.",
+  "type": "choice",
+  "options": [
+   "One of them pulls him under",
+   "He walks off the ledge and vanishes",
+   "His shorts come down on national telly",
+   "A lifeguard throws him out"
+  ],
+  "answer": 1,
+  "len": 121
+ },
+ {
+  "id": "WHN-325",
+  "round": "What Happens Next",
+  "yt": "2WGo4li2K0o",
+  "credit": "ViralHog",
+  "aspect": 1.778,
+  "in": 3,
+  "pause": 19,
+  "out": 33,
+  "title": "The paraglider",
+  "caption": "A textbook landing. Nothing left to go wrong.",
+  "type": "choice",
+  "options": [
+   "The wind takes him straight back up again",
+   "A dog runs off with his strings",
+   "A kangaroo comes over and starts a fight",
+   "He gets arrested"
+  ],
+  "answer": 2,
+  "len": 39
+ },
+ {
+  "id": "WHN-326",
+  "round": "What Happens Next",
+  "yt": "Y3J8vYL_Vro",
+  "credit": "Sergey Grebnev",
+  "aspect": 1.333,
+  "in": 20,
+  "pause": 39.6,
+  "out": 59,
+  "title": "The night visitor",
+  "caption": "A visitor in the night, having a look round.",
+  "type": "choice",
+  "options": [
+   "It nicks the doormat",
+   "It lets four of its mates in",
+   "It gets its bum stuck in the cat flap",
+   "It gets seen off by a very small cat"
+  ],
+  "answer": 0,
+  "len": 61
+ },
+ {
+  "id": "WHN-327",
+  "round": "What Happens Next",
+  "yt": "FIxYCDbRGJc",
+  "credit": "Dan Zaleski",
+  "aspect": 1.778,
+  "in": 0.3,
+  "pause": 18.5,
+  "out": 36,
+  "title": "The magic trick",
+  "caption": "He's doing the orangutan a magic trick.",
+  "type": "choice",
+  "options": [
+   "It spits water in his face",
+   "It gets a cup and does the trick back",
+   "It turns round and shows him its bum",
+   "It falls over laughing"
+  ],
+  "answer": 3,
+  "len": 39
+ },
+ {
+  "id": "WHN-328",
+  "round": "What Happens Next",
+  "yt": "txCn4TKGNyY",
+  "credit": "Storyful News & Weather",
+  "aspect": 1.778,
+  "in": 33.3,
+  "pause": 55.4,
+  "out": 63,
+  "title": "The house guest",
+  "caption": "Nobody's home. Well, nobody who lives there.",
+  "type": "choice",
+  "options": [
+   "It puts the telly on",
+   "It has a go on the piano",
+   "It goes to sleep on the sofa",
+   "It lets its cubs in through the window"
+  ],
+  "answer": 1,
+  "len": 80
+ },
+ {
+  "id": "WHN-329",
+  "round": "What Happens Next",
+  "yt": "gX6aLPYjJjY",
+  "credit": "ViralHog",
+  "aspect": 1.778,
+  "in": 54,
+  "pause": 70.4,
+  "out": 85,
+  "title": "Two on a horse",
+  "caption": "Two people, one horse, one muddy stream.",
+  "type": "choice",
+  "options": [
+   "They both slide off the back of it",
+   "The horse lies down for a bath",
+   "The horse stops for a drink and won't move",
+   "The other horse bites theirs"
+  ],
+  "answer": 0,
+  "len": 101
+ },
+ {
+  "id": "MIF-313",
+  "round": "Make It or Fail",
+  "yt": "54kQgGSbyUY",
+  "credit": "Bjørn Helle",
+  "aspect": 1.778,
+  "in": 0.2,
+  "pause": 14,
+  "out": 21.8,
+  "title": "The stag",
+  "caption": "One stag, one football, one open goal. Does he score?",
+  "type": "choice",
+  "options": [
+   "Scores",
+   "Misses"
+  ],
+  "answer": 0,
+  "len": 22
+ },
+ {
+  "id": "MIF-311",
+  "round": "Make It or Fail",
+  "yt": "vqgS4UT8Lp4",
+  "credit": "Peter Leslie",
+  "aspect": 1.778,
+  "in": 49.9,
+  "pause": 60,
+  "out": 78.6,
+  "title": "The unbreakable phone",
+  "caption": "The man on the right runs a phone company. He says this one's unbreakable, so the man from the BBC's going to whack it on a fish tank. Does it survive?",
+  "type": "choice",
+  "options": [
+   "Not a scratch",
+   "Smashed screen"
+  ],
+  "answer": 1,
+  "len": 84
+ },
+ {
+  "id": "MIF-312",
+  "round": "Make It or Fail",
+  "yt": "qRVspuAJyAY",
+  "credit": "Donnie Narco",
+  "aspect": 1.778,
+  "in": 0,
+  "pause": 7.1,
+  "out": 22.8,
+  "title": "The jetpack",
+  "caption": "Live on the morning news in San Diego, and he's about to take off in a jetpack. Does he fly?",
+  "type": "choice",
+  "options": [
+   "Flies",
+   "Straight in the water"
+  ],
+  "answer": 1,
+  "len": 55
+ },
+ {
   "id": "TEST-00",
   "round": "What Happens Next",
   "file": "TEST-00.mp4",
