@@ -836,7 +836,7 @@ function bjSettle() {
   game.roundsPlayed += 1;
   game.phase = 'results';
   const last = game.clipIndex + 1 >= clips.length;
-  scheduleAuto(config.resultsSeconds + 2, last ? 'Chip count' : 'Next round', () => { if (game.phase === 'results') { if (last) toCount(); else nextItem(); } });
+  scheduleAuto(config.resultsSeconds + 2, last ? 'Chip count' : 'Next round', () => { if (game.phase === 'results') { if (last) toCountVia(); else nextItemVia(); } });
 }
 function bjView(viewerPid) {
   const bj = game.bj; if (!bj) return null;
