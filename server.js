@@ -458,18 +458,50 @@ const AI_MODEL = process.env.AI_MODEL || config.aiModel;
 let aiCalls = 0; let aiToken = 0;
 function aiAvailable() { return !!process.env.ANTHROPIC_API_KEY && aiCalls < config.aiMaxCalls; }
 
-async function askClaude(system, user, timeoutMs = 25000) {
-  aiCalls += 1;
-  const body = JSON.stringify({ model: AI_MODEL, max_tokens: 900, system, messages: [{ role: 'user', content: user }] });
-  const send = (headers) => fetch(`${AI_BASE}/v1/messages`, {
-    method: 'POST', body, signal: AbortSignal.timeout(timeoutMs),
-    headers: Object.assign({ 'content-type': 'application/json', 'anthropic-version': '2023-06-01' }, headers),
-  });
-  let r = await send({ 'x-api-key': process.env.ANTHROPIC_API_KEY });
-  if (r.status === 401) r = await send({ authorization: `Bearer ${process.env.ANTHROPIC_API_KEY}` });
-  if (!r.ok) throw new Error(`Claude API ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  const j = await r.json();
-  return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+let aiLast = null; // how the last call went, in words the dealer can use
+function aiTrouble(status, text) {
+  if (/credit balance|billing/i.test(text)) return 'the API credit\'s run out';
+  if (status === 401 || status === 403) return 'the API key isn\'t working';
+  if (/usage limit|spend/i.test(text)) return 'the API spending limit\'s been hit';
+  if (status === 404) return 'the API doesn\'t know that model';
+  if (status === 429) return 'too many requests at once';
+  if (status >= 500) return 'Claude\'s servers are busy';
+  return `API error ${status}`;
+}
+// Asks, then hands the text to read(), which throws if it isn't a proper answer. One more go if it's the sort of thing that might work second time.
+async function askClaude(system, user, read, timeoutMs = 25000) {
+  // Claude thinks before it answers and the thinking comes out of max_tokens, so leave it plenty of room and ask for less of it
+  let extra = { output_config: { effort: 'low' } };
+  for (let go = 1; ; go++) {
+    let again = true; let why = 'it didn\'t answer';
+    try {
+      aiCalls += 1;
+      const send = (headers) => fetch(`${AI_BASE}/v1/messages`, {
+        method: 'POST', body: JSON.stringify({ model: AI_MODEL, max_tokens: 8000, ...extra, system, messages: [{ role: 'user', content: user }] }), signal: AbortSignal.timeout(timeoutMs),
+        headers: Object.assign({ 'content-type': 'application/json', 'anthropic-version': '2023-06-01' }, headers),
+      });
+      const key = { 'x-api-key': process.env.ANTHROPIC_API_KEY };
+      let r = await send(key);
+      if (r.status === 401) r = await send({ authorization: `Bearer ${process.env.ANTHROPIC_API_KEY}` });
+      if (r.status === 400 && extra) { // an older model set with AI_MODEL might not know about effort
+        const t = await r.text();
+        if (!/output_config|effort/i.test(t)) { why = aiTrouble(400, t); again = false; throw new Error(`Claude API 400: ${t.slice(0, 200)}`); }
+        extra = null; r = await send(key);
+      }
+      if (!r.ok) { const t = await r.text(); why = aiTrouble(r.status, t); again = r.status === 408 || r.status === 429 || r.status >= 500; throw new Error(`Claude API ${r.status}: ${t.slice(0, 200)}`); }
+      const j = await r.json();
+      why = j.stop_reason === 'max_tokens' ? 'it ran out of room to answer' : j.stop_reason === 'refusal' ? 'it wouldn\'t judge these' : 'its answer made no sense';
+      const out = read((j.content || []).filter(c => c.type === 'text').map(c => c.text).join(''));
+      aiLast = 'ok';
+      return out;
+    } catch (e) {
+      if (e.name === 'TimeoutError' || e.name === 'AbortError') why = 'it took too long';
+      aiLast = why; e.why = why;
+      if (!again || go >= 2 || !aiAvailable()) throw e;
+      console.error('Claude, first go:', e.message);
+      await new Promise(done => setTimeout(done, 700));
+    }
+  }
 }
 
 function parseVerdicts(text) {
@@ -502,7 +534,7 @@ async function runAiJudge() {
     ...entries.map(e => `${e.ref}: ${JSON.stringify(e.answer)}`),
   ].filter(Boolean).join('\n');
   try {
-    const verdicts = parseVerdicts(await askClaude(system, user));
+    const verdicts = await askClaude(system, user, parseVerdicts);
     if (token !== aiToken || game.phase !== 'judging') return; // the host moved on without it
     for (const v of verdicts) {
       const e = entries.find(x => x.ref === v.ref);
@@ -607,7 +639,7 @@ async function runSelfieJudge() {
   const item = currentClip(); const sv = game.selfie;
   if (!sv.entries.length) { sv.status = 'empty'; return toGallery(); }
   if (sv.entries.length === 1) { sv.winner = sv.entries[0]; sv.reason = 'Uncontested. A walkover. Still counts.'; sv.status = 'done'; return toGallery(); }
-  if (!aiAvailable()) { sv.status = 'off'; return toGallery(); }
+  if (!aiAvailable()) { sv.status = 'off'; sv.why = process.env.ANTHROPIC_API_KEY ? 'it\'s had all its goes for tonight' : 'there\'s no API key'; return toGallery(); }
   const token = ++aiToken;
   broadcast();
   const refs = sv.entries.map((pid, i) => ({ ref: `p${i + 1}`, pid }));
@@ -635,18 +667,20 @@ async function runSelfieJudge() {
   }
   content.push({ type: 'text', text: 'Judge them now. JSON only.' });
   try {
-    const text = await askClaude(system, content, 45000);
+    const j = await askClaude(system, content, (text) => {
+      const m = text.match(/\{[\s\S]*\}/);
+      if (!m) throw new Error('No JSON in the selfie verdict');
+      const v = JSON.parse(m[0]);
+      if (!refs.some(x => x.ref === v.winner)) throw new Error('The judge picked nobody');
+      return v;
+    }, 35000);
     if (token !== aiToken || game.phase !== 'selfie-judging') return;
-    const m = text.match(/\{[\s\S]*\}/);
-    if (!m) throw new Error('No JSON in the selfie verdict');
-    const j = JSON.parse(m[0]);
     const clean = (t, n) => String(t || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, n);
     for (const r of (Array.isArray(j.roasts) ? j.roasts : [])) {
       const hit = refs.find(x => x.ref === r.ref);
       if (hit) sv.roasts[hit.pid] = clean(r.roast, 140);
     }
     const win = refs.find(x => x.ref === j.winner);
-    if (!win) throw new Error('The judge picked nobody');
     if (cheese) {
       sv.skipped = (Array.isArray(j.skipped) ? j.skipped : []).map(x => refs.find(y => y.ref === x)).filter(x => x && x !== win).map(x => x.pid);
       const two = refs.find(x => x.ref === j.second); if (two && two !== win && !sv.skipped.includes(two.pid)) sv.second = two.pid;
@@ -656,7 +690,7 @@ async function runSelfieJudge() {
   } catch (e) {
     console.error('Selfie judge failed:', e.message);
     if (token !== aiToken || game.phase !== 'selfie-judging') return;
-    sv.status = 'failed';
+    sv.status = 'failed'; sv.why = e.why || '';
     toGallery();
   }
   broadcast();
@@ -1132,6 +1166,10 @@ const hostActions = {
   'hl-flip'() { if (game.phase !== 'hl-pick') throw new Error('Nobody\'s calling a card'); hlFlip(); },
   'close-answers'() { if (game.phase !== 'asking') throw new Error('Not taking answers'); closeAsking(); },
   'close-snaps'() { if (game.phase !== 'snapping') throw new Error('Cameras are not out'); closeSnaps(); },
+  'selfie-judge'() { // the judge went quiet: ask it again
+    if (game.phase !== 'gallery' || !game.selfie || game.selfie.winner || !game.selfie.entries.length) throw new Error('Nothing to judge');
+    game.selfie.status = 'thinking'; game.selfie.why = ''; game.phase = 'selfie-judging'; runSelfieJudge();
+  },
   crown(body) {
     if (!['gallery', 'selfie-judging'].includes(game.phase)) throw new Error('Not on the photos');
     aiToken++;
@@ -1290,7 +1328,7 @@ function selfieView(forHost) {
   const quick = clip0() && clip0().mode === 'hunt' ? sv.entries.filter(id => !(sv.skipped || []).includes(id)).sort((a, b) => sv.times[a] - sv.times[b])[0] : null;
   if (forHost) Object.assign(v, {
     entries: sv.entries.map(id => ({ pid: id, name: name(id) })),
-    order: sv.order, roasts: sv.roasts, winner: sv.winner, reason: sv.reason, second: sv.second || null, quick: quick || null,
+    order: sv.order, roasts: sv.roasts, winner: sv.winner, reason: sv.reason, why: sv.why || '', second: sv.second || null, quick: quick || null,
     revealSeconds: config.selfieRevealSeconds,
   });
   return v;
@@ -1698,7 +1736,7 @@ const server = http.createServer((req, res) => {
   }
   if (p.startsWith('/static/')) return serveFile(req, res, PUBLIC_DIR, p.slice('/static/'.length));
   if (p === '/play' || p === '/play/') return serveFile(req, res, PUBLIC_DIR, 'play.html');
-  if (p === '/healthz') return sendJSON(res, 200, { ok: true, aiJudge: aiAvailable() }); // says whether a key is set, never the key
+  if (p === '/healthz') return sendJSON(res, 200, { ok: true, aiJudge: aiAvailable(), aiLast }); // says whether a key is set, never the key
   if (p === '/host' || p === '/host/') {
     if (isHost(req, url)) return serveFile(req, res, PUBLIC_DIR, 'host.html');
     return serveFile(req, res, PUBLIC_DIR, 'host-login.html');

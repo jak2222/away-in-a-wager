@@ -471,7 +471,7 @@ function selfie(c, P, at) {
   if (P === 'snapping') return show(at, () => [timer(), h('div', { class: 'sf' }, h('div', { class: 'prompt small' }, c.prompt), h('div', { class: 'wall' }, S.players.filter(p => p.chips > 0 || p.snapped).map((p, i) => h('div', { class: `polaroid slot${p.snapped ? ' got' : ''}`, style: tilt(i) }, h('div', { class: 'ph' }, p.snapped ? '✓' : ''), h('div', { class: 'cap2' }, p.name)))))]);
   if (P === 'selfie-judging') { if (viewKey === at) return; return show(at, () => h('div', { class: 'sf' }, h('div', { class: 'prompt small' }, 'Claude\'s studying your faces'), h('div', { class: 'wall' }, Array.from({ length: (S.selfie && S.selfie.count) || 0 }, (_, i) => h('div', { class: 'polaroid slot shuf', style: tilt(i) + `;animation-delay:${i * 0.15}s` }, h('div', { class: 'ph' }), h('div', { class: 'cap2' }, '?')))))); }
   if (P === 'gallery' && S.selfie) {
-    const v = S.selfie; const key = `gallery|${S.clipIndex}|${v.status}|${v.winner || ''}|${v.order.join()}`; if (key === viewKey) return; clearGallery();
+    const v = S.selfie; const key = `gallery|${S.clipIndex}|${v.status}|${v.why || ''}|${v.winner || ''}|${v.order.join()}`; if (key === viewKey) return; clearGallery();
     if (!v.entries.length) return show(key, () => h('div', { class: 'sf' }, h('div', { class: 'prompt' }, 'Nobody sent a photo'), h('p', { class: 'lead' }, 'Cowards, the lot of you.')));
     const manual = !v.winner; const wall = h('div', { class: 'wall' }); const verdict = h('div', { class: 'winner' });
     show(key, () => h('div', { class: 'sf' }, cheese ? Say.heading(c) : h('div', { class: 'prompt small' }, c.prompt), wall, verdict)); if (cheese) Say.dressWall(wall, c, v);
@@ -482,7 +482,7 @@ function selfie(c, P, at) {
       if (win) gallery.push(setTimeout(() => { Sound.play('drumroll'); Sound.say(Lines.winnerIs()); verdict.replaceChildren(h('p', {}, 'And the winner is…')); }, t - 2100));
       gallery.push(setTimeout(() => { card.classList.add('shown'); if (!win) return Sound.play('shutter'); card.classList.add('win'); const cr = h('div', { class: 'crown' }); cr.innerHTML = CROWN; card.append(cr); wall.classList.add('done'); if (cheese) Say.medals(wall, v); const ro = card.querySelector('.roast'); if (ro) ro.remove(); verdict.replaceChildren(h('div', { class: 'nm' }, pName(pid)), v.reason ? h('p', {}, v.reason) : ''); Sound.play('fanfare'); Theatre.confetti(); Sound.say(`${pName(pid)}! ${v.reason || ''}`, { delay: 700 }); }, t));
     });
-    if (manual) verdict.replaceChildren(h('p', {}, 'Claude\'s gone quiet. Dealer, tap the winning photo.')); return;
+    if (manual) verdict.replaceChildren(h('p', {}, `Claude's gone quiet${v.why ? `: ${v.why}` : ''}. Dealer, tap the winning photo${v.status === 'failed' ? ', or' : '.'}`), v.status === 'failed' ? h('button', { class: 'btn', onclick: (e) => { e.stopPropagation(); post('selfie-judge'); } }, 'Ask Claude again') : ''); return;
   }
   if (P === 'results' && S.lastResult) { const R = S.lastResult; if (viewKey === at) return; return show(at, () => { const cr = h('div', { class: 'crown' }); cr.innerHTML = CROWN; return h('div', { class: 'sf' }, h('div', { class: 'polaroid shown win', style: 'margin:4vh auto 0; transform:rotate(-2deg)' }, h('img', { class: 'ph', src: selfieSrc(R.winner), alt: '' }), h('div', { class: 'cap2' }, pName(R.winner)), cr), h('div', { class: 'winner', style: 'margin-top:3vh' }, h('div', { class: 'nm' }, `${signed(R.prize)} chips`), R.reason ? h('p', {}, R.reason) : null)); }); }
   content.replaceChildren(); viewKey = '';
